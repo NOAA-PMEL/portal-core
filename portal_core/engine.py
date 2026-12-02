@@ -247,6 +247,14 @@ class PortalEngine:
         """
         return []
 
+    
+    def modal_header_extras(self) -> list[Any]:
+        """
+        Components inserted inside the metadata modal header bar (between the
+        title and the close button).
+        """
+        return []
+
     def sidebar_tab_extras(self, tab: dict[str, Any]) -> list[Any]:
         """
         Components appended inside a single sidebar tab item.
