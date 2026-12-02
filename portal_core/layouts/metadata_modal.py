@@ -89,6 +89,7 @@ def create_metadata_modal(portal):
                             'display': 'flex',
                             'justifyContent': 'space-between',
                             'alignItems': 'center',
+                            'gap': '16px',
                             'backgroundColor': '#252525',
                         },
                         children=[
@@ -97,7 +98,9 @@ def create_metadata_modal(portal):
                                 'fontSize': '20px',
                                 'color': '#e0e0e0',
                                 'fontWeight': 'bold',
+                                'flexShrink': 0,
                             }),
+                            *portal.modal_header_extras(),
                             html.Button(
                                 '×',
                                 id='btn-close-metadata-modal',
@@ -109,6 +112,7 @@ def create_metadata_modal(portal):
                                     'padding': '0 5px',
                                     'lineHeight': '1',
                                     'color': '#888',
+                                    'flexShrink': 0,
                                 }
                             ),
                         ]
