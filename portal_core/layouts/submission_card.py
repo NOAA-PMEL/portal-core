@@ -223,8 +223,9 @@ def create_submission_card():
                 dag.AgGrid(
                     id="submissions",
                     style={
-                        "height": "calc(100vh - 340px)",
-                        "minHeight": "420px",
+                        "flex": "1 1 auto",
+                        "minHeight": "360px",
+                        "height": "100%",
                         "width": "100%",
                     },
                     defaultColDef={
@@ -292,9 +293,9 @@ def create_submission_card():
                                     "colId": "supp_files",
                                     "cellRenderer": "SuppFileListRenderer",
                                     "autoHeight": True,
-                                    "width": 135,
-                                    "minWidth": 115,
-                                    "maxWidth": 155,
+                                    "width": 155,
+                                    "minWidth": 145,
+                                    "maxWidth": 170,
                                     "filter": True,
                                 },
                             ],
