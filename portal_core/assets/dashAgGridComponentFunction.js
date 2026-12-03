@@ -414,6 +414,9 @@ dagcomponentfuncs.SubmissionIdRenderer = function (props) {
 // ===================================================================
 // 6. VALIDATION SUMMARY RENDERER (Errors + Warnings Badges)
 // ===================================================================
+// ===================================================================
+// 5. VALIDATION SUMMARY RENDERER (Errors + Warnings Badges)
+// ===================================================================
 dagcomponentfuncs.ValidationRenderer = function (props) {
     var data = props.data || {};
     var errors = data.error_count;
@@ -427,16 +430,26 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
         );
     }
 
+    var colWidth = (props.column && props.column.getActualWidth)
+        ? props.column.getActualWidth()
+        : 190;
+    var isCompact = colWidth < 175;
+
     var basePillStyle = {
         display: 'inline-flex',
         alignItems: 'center',
-        lineHeight: '1.2',
+        justifyContent: 'center',
+        height: '19px',
+        minHeight: '19px',
+        maxHeight: '19px',
+        lineHeight: '1',
         fontSize: '11px',
         fontWeight: '600',
         fontVariantNumeric: 'tabular-nums',
-        padding: '3px 9px',
+        padding: '0 8px',
         borderRadius: '999px',
         whiteSpace: 'nowrap',
+        boxSizing: 'border-box',
     };
 
     if (errors === 0 && (!warnings || warnings === 0)) {
@@ -446,8 +459,8 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
                 title: 'No validation errors or warnings',
                 style: Object.assign({}, basePillStyle, {
                     backgroundColor: 'rgba(56, 217, 169, 0.14)',
-                    border: '1px solid rgba(56, 217, 169, 0.45)',
-                    color: '#38d9a9',
+                    border: '1px solid rgba(56, 217, 169, 0.50)',
+                    color: '#63e6be',
                 })
             },
             '✓ Valid'
@@ -458,27 +471,29 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
     var tooltipParts = [];
 
     if (errors > 0) {
-        var errLabel = errors + (errors === 1 ? ' error' : ' errors');
-        tooltipParts.push(errLabel);
+        var fullErr = errors + (errors === 1 ? ' error' : ' errors');
+        var shortErr = errors + ' err';
+        tooltipParts.push(fullErr);
         badges.push(
             React.createElement(
                 'span',
                 {
                     key: 'err',
                     style: Object.assign({}, basePillStyle, {
-                        backgroundColor: 'rgba(255, 92, 92, 0.15)',
-                        border: '1px solid rgba(255, 92, 92, 0.5)',
-                        color: '#ff7b7b',
+                        backgroundColor: 'rgba(247, 111, 111, 0.16)',
+                        border: '1px solid rgba(247, 111, 111, 0.55)',
+                        color: '#ff8787',
                     })
                 },
-                errLabel
+                isCompact ? shortErr : fullErr
             )
         );
     }
 
     if (warnings > 0) {
-        var warnLabel = warnings + (warnings === 1 ? ' warning' : ' warnings');
-        tooltipParts.push(warnLabel);
+        var fullWarn = warnings + (warnings === 1 ? ' warning' : ' warnings');
+        var shortWarn = warnings + ' warn';
+        tooltipParts.push(fullWarn);
         badges.push(
             React.createElement(
                 'span',
@@ -486,11 +501,11 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
                     key: 'warn',
                     style: Object.assign({}, basePillStyle, {
                         backgroundColor: 'rgba(247, 180, 79, 0.14)',
-                        border: '1px solid rgba(247, 180, 79, 0.48)',
-                        color: '#f7b44f',
+                        border: '1px solid rgba(247, 180, 79, 0.50)',
+                        color: '#ffc078',
                     })
                 },
-                warnLabel
+                isCompact ? shortWarn : fullWarn
             )
         );
     }
@@ -503,8 +518,8 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
                 display: 'inline-flex',
                 flexWrap: 'nowrap',
                 alignItems: 'center',
-                gap: '6px',
-                lineHeight: '1.2',
+                gap: '5px',
+                lineHeight: '1',
             }
         },
         badges
