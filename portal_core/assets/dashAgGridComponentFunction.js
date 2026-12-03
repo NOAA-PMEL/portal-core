@@ -268,7 +268,20 @@ dagcomponentfuncs.SubmitDropdownButton = function (props) {
 // ===================================================================
 dagcomponentfuncs.DataFileListRenderer = function (props) {
     if (!props.value || props.value.length === 0) {
-        return React.createElement('span', {style: {color: '#aaa', fontStyle: 'italic', fontSize: '0.9em'}}, 'No data files');
+        return React.createElement(
+            'span',
+            {
+                style: {
+                    color: '#aaa',
+                    fontStyle: 'italic',
+                    fontSize: '0.88em',
+                    lineHeight: '1.25',
+                    whiteSpace: 'normal',
+                    display: 'inline-block',
+                }
+            },
+            'No supplemental files'
+        );
     }
 
     var fileItems = props.value.map(function(filename) {
