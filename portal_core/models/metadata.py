@@ -159,6 +159,8 @@ class SubmissionSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     submitted_to_ncei: Optional[bool] = False
     date_submitted_to_ncei: Optional[datetime] = None
+    error_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    warning_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created: datetime
     modified: datetime
     # Each submission has one metadata document

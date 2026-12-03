@@ -283,9 +283,9 @@ dagcomponentfuncs.DataFileListRenderer = function (props) {
             onClick: onFileClick,
             style: {
                 backgroundColor: '#e3f2fd', border: '1px solid #90caf9', borderRadius: '4px',
-                padding: '2px 8px', // Tightened vertical padding from 6px to 2px to make it shorter
-                marginBottom: '4px', cursor: 'pointer', 
-                width: '95%', // Restored your original horizontal width layout
+                padding: '2px 10px',
+                marginBottom: '4px', cursor: 'pointer',
+                width: 'fit-content', maxWidth: '100%',
                 fontSize: '0.9em', fontWeight: '500', color: '#0d47a1',
                 display: 'flex', alignItems: 'center', overflow: 'hidden', minWidth: 0,
                 boxSizing: 'border-box'
@@ -296,7 +296,7 @@ dagcomponentfuncs.DataFileListRenderer = function (props) {
         },
             React.createElement('div', {style: { 
                 display: 'flex', flexDirection: 'column',
-                overflow: 'hidden', minWidth: 0, width: '100%'
+                overflow: 'hidden', minWidth: 0
             }},
                 // 1. Filename row
                 React.createElement('span', {style: {
@@ -380,10 +380,7 @@ dagcomponentfuncs.SuppFileListRenderer = function (props) {
 };
 
 // ===================================================================
-// 3. New Badge Renderer when new submissions get added
-// ===================================================================
-// ===================================================================
-// 3. New Badge Renderer when new submissions get added
+// 5. New Badge Renderer when new submissions get added
 // ===================================================================
 dagcomponentfuncs.SubmissionIdRenderer = function (props) {
     // Look directly at the row data flag
@@ -411,5 +408,107 @@ dagcomponentfuncs.SubmissionIdRenderer = function (props) {
             },
             'NEW'
         )
+    );
+};
+
+// ===================================================================
+// 6. VALIDATION SUMMARY RENDERER (Errors + Warnings Badges)
+// ===================================================================
+dagcomponentfuncs.ValidationRenderer = function (props) {
+    var data = props.data || {};
+    var errors = data.error_count;
+    var warnings = data.warning_count;
+
+    if (errors === null || errors === undefined) {
+        return React.createElement(
+            'span',
+            { style: { color: '#777', fontStyle: 'italic', fontSize: '0.85em' } },
+            'Not validated'
+        );
+    }
+
+    if (errors === 0 && (!warnings || warnings === 0)) {
+        return React.createElement(
+            'span',
+            {
+                style: {
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    backgroundColor: 'rgba(56, 217, 169, 0.14)',
+                    border: '1px solid rgba(56, 217, 169, 0.45)',
+                    color: '#38d9a9',
+                    fontSize: '11px',
+                    fontWeight: '600',
+                    padding: '2px 8px',
+                    borderRadius: '10px',
+                    whiteSpace: 'nowrap',
+                }
+            },
+            '✓ Valid'
+        );
+    }
+
+    var badges = [];
+    if (errors > 0) {
+        badges.push(
+            React.createElement(
+                'span',
+                {
+                    key: 'err',
+                    style: {
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        backgroundColor: 'rgba(255, 92, 92, 0.16)',
+                        border: '1px solid rgba(255, 92, 92, 0.55)',
+                        color: '#ff7b7b',
+                        fontSize: '11px',
+                        fontWeight: '600',
+                        padding: '2px 8px',
+                        borderRadius: '10px',
+                        whiteSpace: 'nowrap',
+                    }
+                },
+                errors + (errors === 1 ? ' error' : ' errors')
+            )
+        );
+    }
+
+    if (warnings > 0) {
+        badges.push(
+            React.createElement(
+                'span',
+                {
+                    key: 'warn',
+                    style: {
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        backgroundColor: 'rgba(247, 180, 79, 0.15)',
+                        border: '1px solid rgba(247, 180, 79, 0.5)',
+                        color: '#f7b44f',
+                        fontSize: '11px',
+                        fontWeight: '600',
+                        padding: '2px 8px',
+                        borderRadius: '10px',
+                        whiteSpace: 'nowrap',
+                    }
+                },
+                warnings + (warnings === 1 ? ' warning' : ' warnings')
+            )
+        );
+    }
+
+    return React.createElement(
+        'div',
+        {
+            style: {
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '4px 0',
+            }
+        },
+        badges
     );
 };
