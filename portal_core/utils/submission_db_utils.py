@@ -69,6 +69,8 @@ def get_submissions_with_file_lists(dashboard_user_id, metadata_url):
             a.created,
             a.submitted_to_ncei,
             a.date_submitted_to_ncei,
+            a.error_count,
+            a.warning_count,
             b.filename AS filename,
             b.category AS category
         FROM {} a
@@ -81,6 +83,8 @@ def get_submissions_with_file_lists(dashboard_user_id, metadata_url):
     with postgres_engine.begin() as conn:
         df = pd.read_sql_query(data_select, conn)
     if not df.empty:
+        counts_df = df[['id', 'error_count', 'warning_count']].drop_duplicates(subset=['id'])
+
         df = df.groupby(
             ['id', 'created', 'submitted_to_ncei', 'date_submitted_to_ncei', 'category'], 
             dropna=False # CRITICAL: Keeps rows where grouping keys are NaN/Empty
@@ -91,17 +95,36 @@ def get_submissions_with_file_lists(dashboard_user_id, metadata_url):
             values='filename'
         ).reset_index()
 
-        # Optional: Remove the name of the columns index ('category') for cleaner output
         df.columns.name = None
+        df = df.merge(counts_df, on='id', how='left')
+        df['error_count'] = df['error_count'].apply(lambda x: int(x) if pd.notna(x) else None)
+        df['warning_count'] = df['warning_count'].apply(lambda x: int(x) if pd.notna(x) else None)
+
         df = df.rename(columns={'data':'data_files', 'supplemental': 'supp_files', 'created': 'date_created'})
         df["edit"] = "Edit"
         df["delete"] = "Delete"
         df['submit'] = 'Submit to NCEI'
-        df['date_created'] = pd.to_datetime(df['date_created']).dt.strftime('%Y-%m-%d') # get only the date and remove the time stamp
-    else: # If empty (no submissions, will return empty df)
-        df = pd.DataFrame(columns=['id', 'date_created', 'submitted_to_ncei', 'date_submitted_to_ncei', 'data_files', 'supp_files', 'edit', 'delete', 'submit'])
+        df['date_created'] = pd.to_datetime(df['date_created']).dt.strftime('%Y-%m-%d')
+    else:
+        df = pd.DataFrame(columns=[
+            'id', 'date_created', 'submitted_to_ncei', 'date_submitted_to_ncei',
+            'error_count', 'warning_count', 'data_files', 'supp_files',
+            'edit', 'delete', 'submit'
+        ])
     return df
 
+def update_submission_validation_counts(
+    submission_id: str,
+    error_count: Optional[int],
+    warning_count: Optional[int],
+) -> None:
+    """Persist validation error/warning counts for a submission row."""
+    with Session(postgres_engine) as session:
+        sub = session.get(Submission, submission_id)
+        if sub is not None:
+            sub.error_count = error_count
+            sub.warning_count = warning_count
+            session.commit()
     
 def get_submissions_with_counts(dashboard_user_id, metadata_url):
     data_select = """

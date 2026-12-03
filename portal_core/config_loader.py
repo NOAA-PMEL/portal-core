@@ -31,6 +31,10 @@ class Config:
 
         # submissona archives
         self.SUBMISSION_ARCHIVES = data.get('submission_archives', [])
+        self.SHOW_VALIDATION_COUNTS = (
+            str(data.get("show_validation_counts", False)).strip().lower()
+            in ["true", "1", "yes"]
+        )
 
 _config = None
 

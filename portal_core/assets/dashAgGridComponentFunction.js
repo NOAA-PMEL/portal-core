@@ -268,7 +268,20 @@ dagcomponentfuncs.SubmitDropdownButton = function (props) {
 // ===================================================================
 dagcomponentfuncs.DataFileListRenderer = function (props) {
     if (!props.value || props.value.length === 0) {
-        return React.createElement('span', {style: {color: '#aaa', fontStyle: 'italic', fontSize: '0.9em'}}, 'No data files');
+        return React.createElement(
+            'span',
+            {
+                style: {
+                    color: '#aaa',
+                    fontStyle: 'italic',
+                    fontSize: '0.88em',
+                    lineHeight: '1.25',
+                    whiteSpace: 'normal',
+                    display: 'inline-block',
+                }
+            },
+            'No supplemental files'
+        );
     }
 
     var fileItems = props.value.map(function(filename) {
@@ -283,9 +296,9 @@ dagcomponentfuncs.DataFileListRenderer = function (props) {
             onClick: onFileClick,
             style: {
                 backgroundColor: '#e3f2fd', border: '1px solid #90caf9', borderRadius: '4px',
-                padding: '2px 8px', // Tightened vertical padding from 6px to 2px to make it shorter
-                marginBottom: '4px', cursor: 'pointer', 
-                width: '95%', // Restored your original horizontal width layout
+                padding: '2px 10px',
+                marginBottom: '4px', cursor: 'pointer',
+                width: 'fit-content', maxWidth: '100%',
                 fontSize: '0.9em', fontWeight: '500', color: '#0d47a1',
                 display: 'flex', alignItems: 'center', overflow: 'hidden', minWidth: 0,
                 boxSizing: 'border-box'
@@ -296,7 +309,7 @@ dagcomponentfuncs.DataFileListRenderer = function (props) {
         },
             React.createElement('div', {style: { 
                 display: 'flex', flexDirection: 'column',
-                overflow: 'hidden', minWidth: 0, width: '100%'
+                overflow: 'hidden', minWidth: 0
             }},
                 // 1. Filename row
                 React.createElement('span', {style: {
@@ -347,7 +360,7 @@ dagcomponentfuncs.SuppFileListRenderer = function (props) {
             onClick: onFileClick,
             style: {
                 backgroundColor: '#fff3e0', border: '1px solid #ffb74d', borderRadius: '4px',
-                padding: '2px 8px', marginBottom: '4px', cursor: 'pointer', width: '95%',
+                padding: '2px 8px', marginBottom: '4px', cursor: 'pointer', width: 'fit-content', maxWidth: '100%',
                 
                 // Forces the box to match the vertical thickness of the data file boxes
                 minHeight: '36px', 
@@ -380,10 +393,7 @@ dagcomponentfuncs.SuppFileListRenderer = function (props) {
 };
 
 // ===================================================================
-// 3. New Badge Renderer when new submissions get added
-// ===================================================================
-// ===================================================================
-// 3. New Badge Renderer when new submissions get added
+// 5. New Badge Renderer when new submissions get added
 // ===================================================================
 dagcomponentfuncs.SubmissionIdRenderer = function (props) {
     // Look directly at the row data flag
@@ -411,5 +421,120 @@ dagcomponentfuncs.SubmissionIdRenderer = function (props) {
             },
             'NEW'
         )
+    );
+};
+
+// ===================================================================
+// 6. VALIDATION SUMMARY RENDERER (Errors + Warnings Badges)
+// ===================================================================
+// ===================================================================
+// 5. VALIDATION SUMMARY RENDERER (Errors + Warnings Badges)
+// ===================================================================
+dagcomponentfuncs.ValidationRenderer = function (props) {
+    var data = props.data || {};
+    var errors = data.error_count;
+    var warnings = data.warning_count;
+
+    if (errors === null || errors === undefined) {
+        return React.createElement(
+            'span',
+            { style: { color: '#777', fontStyle: 'italic', fontSize: '0.85em', lineHeight: '1.2' } },
+            'Not validated'
+        );
+    }
+
+    var colWidth = (props.column && props.column.getActualWidth)
+        ? props.column.getActualWidth()
+        : 190;
+    var isCompact = colWidth < 175;
+
+    var basePillStyle = {
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        height: '19px',
+        minHeight: '19px',
+        maxHeight: '19px',
+        lineHeight: '1',
+        fontSize: '11px',
+        fontWeight: '600',
+        fontVariantNumeric: 'tabular-nums',
+        padding: '0 8px',
+        borderRadius: '999px',
+        whiteSpace: 'nowrap',
+        boxSizing: 'border-box',
+    };
+
+    if (errors === 0 && (!warnings || warnings === 0)) {
+        return React.createElement(
+            'span',
+            {
+                title: 'No validation errors or warnings',
+                style: Object.assign({}, basePillStyle, {
+                    backgroundColor: 'rgba(56, 217, 169, 0.14)',
+                    border: '1px solid rgba(56, 217, 169, 0.50)',
+                    color: '#63e6be',
+                })
+            },
+            '✓ Valid'
+        );
+    }
+
+    var badges = [];
+    var tooltipParts = [];
+
+    if (errors > 0) {
+        var fullErr = errors + (errors === 1 ? ' error' : ' errors');
+        var shortErr = errors + ' err';
+        tooltipParts.push(fullErr);
+        badges.push(
+            React.createElement(
+                'span',
+                {
+                    key: 'err',
+                    style: Object.assign({}, basePillStyle, {
+                        backgroundColor: 'rgba(247, 111, 111, 0.16)',
+                        border: '1px solid rgba(247, 111, 111, 0.55)',
+                        color: '#ff8787',
+                    })
+                },
+                isCompact ? shortErr : fullErr
+            )
+        );
+    }
+
+    if (warnings > 0) {
+        var fullWarn = warnings + (warnings === 1 ? ' warning' : ' warnings');
+        var shortWarn = warnings + ' warn';
+        tooltipParts.push(fullWarn);
+        badges.push(
+            React.createElement(
+                'span',
+                {
+                    key: 'warn',
+                    style: Object.assign({}, basePillStyle, {
+                        backgroundColor: 'rgba(247, 180, 79, 0.14)',
+                        border: '1px solid rgba(247, 180, 79, 0.50)',
+                        color: '#ffc078',
+                    })
+                },
+                isCompact ? shortWarn : fullWarn
+            )
+        );
+    }
+
+    return React.createElement(
+        'div',
+        {
+            title: tooltipParts.join(', '),
+            style: {
+                display: 'inline-flex',
+                flexWrap: 'nowrap',
+                alignItems: 'center',
+                gap: '5px',
+                lineHeight: '1',
+            }
+        },
+        badges
     );
 };

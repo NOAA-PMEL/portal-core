@@ -1,6 +1,7 @@
 import dash_design_kit as ddk
 import dash_ag_grid as dag
 from dash import dcc, html
+from portal_core.config_loader import get_config
 
 _TEAL_BG = "rgba(56,217,169,0.07)"
 _TEAL_BORDER = "rgba(56,217,169,0.25)"
@@ -151,205 +152,237 @@ def _bulk_modal(modal_id, title, message_id, cancel_id, confirm_id, confirm_labe
 
 def create_submission_card():
     """Create the past submissions grid card."""
-    return  ddk.Card(
-            id="past-submissions",
-            width=100,
-            children=[
-                ddk.CardHeader(title="Submissions"),
-
-                # --- Delete confirmation modal --------
-                _bulk_modal(
-                    modal_id="delete-confirm-modal",
-                    title="Delete submissions?",
-                    message_id="delete-modal-message",
-                    cancel_id="delete-cancel-btn",
-                    confirm_id="delete-confirm-btn",
-                    confirm_label="Yes, Delete",
-                    confirm_variant="red",
-                ),
-
-                # --- Clone confirmation modal --------
-                _bulk_modal(
-                    modal_id="clone-confirm-modal",
-                    title="Clone submissions?",
-                    message_id="clone-modal-message",
-                    cancel_id="clone-cancel-btn",
-                    confirm_id="clone-confirm-btn",
-                    confirm_label="Yes, Clone",
-                    confirm_variant="teal",
-                ),
-
-                # -- Stores ------------------
-                dcc.Store(id="pending-delete-ids", data=[]),
-                dcc.Store(id="pending-clone-ids", data=[]),
-                dcc.Store(id="selected-submissions", data=[]),
-                dcc.Store(id="open-metadata-store", data=None),
-                dcc.Store(id="new-submission-ids", data=[]), # used to track new submissions so the new badge can be used in the grid.
-
-                # Bulk Actions Bar - appears when items are selectd
-                html.Div(
-                    id="bulk-actions-bar",
-                    style={"display": "none"},
-                    children=[
-                        html.Div(
-                            style={
-                                "display": "flex",
-                                "alignItems": "center",
-                                "gap": "12px",
-                                "padding": "10px 16px",
-                                "backgroundColor": _SURFACE,
-                                "border": _BORDER,
-                                "borderRadius": "6px",
-                                "marginBottom": "12px"
-                            },
-                            children=[
-                                html.Span(
-                                    id="selection-count",
-                                    style={
-                                        "fontSize": "12px",
-                                        "fontWeight": 600,
-                                        "color": _TEXT_MUTED,
-                                        "marginRight": "4px"
-                                    },
-                                ),
-                                _action_btn("📄 Clone selected", "bulk-clone-btn", variant="teal"),
-                                _action_btn("🗑️ Delete selected", "bulk-delete-btn", variant="red"),
-                                _action_btn("✕ Cancel", "cancel-selection-btn", variant="ghost"),
-                            ],
-                        ),
-                    ],
-                ),
-
-                dag.AgGrid(
-                    id="submissions",
-                    style={
-                        "minHeight": "360px",
-                        "width": "100%",
+    column_defs = [
+        {
+            "field": "checkbox",
+            "headerName": "",
+            "checkboxSelection": True,
+            "headerCheckboxSelection": True,
+            "width": 48,
+            "maxWidth": 48,
+            "pinned": "left",
+            "lockPosition": True,
+            "sortable": False,
+            "filter": False,
+            "suppressMenu": True,
+            "suppressMovable": True,
+        },
+        {
+            "field": "id",
+            "headerName": "Submission",
+            "filter": True,
+            "width": 165,
+            "minWidth": 145,
+            "maxWidth": 185,
+            "cellRenderer": "SubmissionIdRenderer",
+            "cellClass": "overflow-visible",
+            "cellStyle": {
+                "overflow": "visible",
+                "display": "flex",
+                "alignItems": "center",
+            },
+        },
+        {
+            "headerName": "Submitted Files",
+            "children": [
+                {
+                    "headerName": "Data Files",
+                    "field": "data_files",
+                    "colId": "data_files",
+                    "cellRenderer": "DataFileListRenderer",
+                    "autoHeight": True,
+                    "flex": 3,
+                    "minWidth": 240,
+                    "filter": True,
+                },
+                {
+                    "headerName": "Supplemental Files",
+                    "field": "supp_files",
+                    "colId": "supp_files",
+                    "cellRenderer": "SuppFileListRenderer",
+                    "autoHeight": True,
+                    "flex": 1,
+                    "minWidth": 115,
+                    "maxWidth": 195,
+                    "filter": True,
+                    "cellStyle": {
+                        "display": "flex",
+                        "alignItems": "center",
                     },
-                    defaultColDef={
-                        "cellRenderer": "markdown",
-                        "wrapHeaderText": True,
-                        "autoHeaderHeight": True,
-                        "sortable": True,
-                        "resizable": True,
-                    },
-                    columnSize="responsiveSizeToFit",
-                    dashGridOptions={
-                        "rowSelection": "multiple",
-                        "suppressRowClickSelection": True,
-                        "masterDetail": True,
-                        "detailRowAutoHeight": True,
-                        "getRowId": "params.data.id",
-                        "suppressRowTransform": True,
-                    },
-                    columnDefs=[
-                        {
-                            "field": "checkbox",
-                            "headerName": "",
-                            "checkboxSelection": True,
-                            "headerCheckboxSelection": True,
-                            "width": 48,
-                            "maxWidth": 48,
-                            "pinned": "left",
-                            "lockPosition": True,
-                            "sortable": False,
-                            "filter": False,
-                            "suppressMenu": True,
-                            "suppressMovable": True,
-                        },
-                        {
-                            "field": "id",
-                            "headerName": "Submission",
-                            "filter": True,
-                            "width": 165,
-                            "minWidth": 145,
-                            "maxWidth": 185,
-                            "cellRenderer": "SubmissionIdRenderer",
-                            "cellClass": "overflow-visible",
-                            "cellStyle": {
-                                "overflow": "visible",
-                                "display": "flex",
-                                "alignItems": "center",
-                            },
-                        },
-                        {
-                            "headerName": "Submitted Files",
-                            "children": [
-                                {
-                                    "headerName": "Data Files",
-                                    "field": "data_files",
-                                    "colId": "data_files",
-                                    "cellRenderer": "DataFileListRenderer",
-                                    "autoHeight": True,
-                                    "flex": 1,
-                                    "minWidth": 280,
-                                    "filter": True,
-                                },
-                                {
-                                    "headerName": "Supplemental Files",
-                                    "field": "supp_files",
-                                    "colId": "supp_files",
-                                    "cellRenderer": "SuppFileListRenderer",
-                                    "autoHeight": True,
-                                    "width": 155,
-                                    "minWidth": 145,
-                                    "maxWidth": 170,
-                                    "filter": True,
-                                },
-                            ],
-                        },
-                        {
-                            "field": "date_created",
-                            "headerName": "Date Created",
-                            "filter": True,
-                            "width": 115,
-                            "minWidth": 100,
-                            "maxWidth": 130,
-                        },
-                        {
-                            "field": "date_submitted_to_ncei",
-                            "headerName": "Date Submitted to NCEI",
-                            "filter": True,
-                            "width": 135,
-                            "minWidth": 115,
-                            "maxWidth": 155,
-                        },
-                        {
-                            "headerName": "Edit",
-                            "field": "edit",
-                            "width": 95,
-                            "maxWidth": 105,
-                            "sortable": False,
-                            "filter": False,
-                            "suppressMenu": True,
-                            "cellRenderer": "EditDropdownButton",
-                            "cellClass": "overflow-visible",
-                            "cellStyle": {
-                                "display": "flex",
-                                "justifyContent": "center",
-                                "alignItems": "center",
-                            },
-                        },
-                        {
-                            "field": "submit",
-                            "headerName": "Submit",
-                            "width": 105,
-                            "maxWidth": 115,
-                            "sortable": False,
-                            "filter": False,
-                            "suppressMenu": True,
-                            "cellRenderer": "SubmitDropdownButton",
-                            "cellClass": "overflow-visible",
-                            "cellStyle": {
-                                "display": "flex",
-                                "justifyContent": "center",
-                                "alignItems": "center",
-                            },
-                        },
-                    ],
-                    getRowId="params.data.id",
-                ),
+                },
             ],
-            style={"display": "none"},
+        },
+    ]
+
+    if get_config().SHOW_VALIDATION_COUNTS:
+        column_defs.append(
+            {
+                "colId": "validation",
+                "field": "error_count",
+                "headerName": "Validation",
+                "valueGetter": "params.data.error_count == null ? -1 : params.data.error_count",
+                "cellRenderer": "ValidationRenderer",
+                "autoHeight": True,
+                "width": 185,
+                "minWidth": 170,
+                "maxWidth": 215,
+                "filter": False,
+                "cellStyle": {
+                    "display": "flex",
+                    "alignItems": "center",
+                    "paddingLeft": "8px",
+                    "paddingRight": "8px",
+                },
+            }
         )
-        
+
+    column_defs.extend(
+        [
+            {
+                "field": "date_created",
+                "headerName": "Date Created",
+                "filter": True,
+                "width": 115,
+                "minWidth": 100,
+                "maxWidth": 130,
+            },
+            {
+                "field": "date_submitted_to_ncei",
+                "headerName": "Date Submitted to NCEI",
+                "filter": True,
+                "width": 135,
+                "minWidth": 115,
+                "maxWidth": 155,
+            },
+            {
+                "headerName": "Edit",
+                "field": "edit",
+                "width": 95,
+                "maxWidth": 105,
+                "sortable": False,
+                "filter": False,
+                "suppressMenu": True,
+                "cellRenderer": "EditDropdownButton",
+                "cellClass": "overflow-visible",
+                "cellStyle": {
+                    "display": "flex",
+                    "justifyContent": "center",
+                    "alignItems": "center",
+                },
+            },
+            {
+                "field": "submit",
+                "headerName": "Submit",
+                "width": 105,
+                "maxWidth": 115,
+                "sortable": False,
+                "filter": False,
+                "suppressMenu": True,
+                "cellRenderer": "SubmitDropdownButton",
+                "cellClass": "overflow-visible",
+                "cellStyle": {
+                    "display": "flex",
+                    "justifyContent": "center",
+                    "alignItems": "center",
+                },
+            },
+        ]
+    )
+
+    return ddk.Card(
+        id="past-submissions",
+        width=100,
+        children=[
+            ddk.CardHeader(title="Submissions"),
+
+            # --- Delete confirmation modal --------
+            _bulk_modal(
+                modal_id="delete-confirm-modal",
+                title="Delete submissions?",
+                message_id="delete-modal-message",
+                cancel_id="delete-cancel-btn",
+                confirm_id="delete-confirm-btn",
+                confirm_label="Yes, Delete",
+                confirm_variant="red",
+            ),
+
+            # --- Clone confirmation modal --------
+            _bulk_modal(
+                modal_id="clone-confirm-modal",
+                title="Clone submissions?",
+                message_id="clone-modal-message",
+                cancel_id="clone-cancel-btn",
+                confirm_id="clone-confirm-btn",
+                confirm_label="Yes, Clone",
+                confirm_variant="teal",
+            ),
+
+            # -- Stores ------------------
+            dcc.Store(id="pending-delete-ids", data=[]),
+            dcc.Store(id="pending-clone-ids", data=[]),
+            dcc.Store(id="selected-submissions", data=[]),
+            dcc.Store(id="open-metadata-store", data=None),
+            dcc.Store(id="new-submission-ids", data=[]), # used to track new submissions so the new badge can be used in the grid.
+
+            # Bulk Actions Bar - appears when items are selectd
+            html.Div(
+                id="bulk-actions-bar",
+                style={"display": "none"},
+                children=[
+                    html.Div(
+                        style={
+                            "display": "flex",
+                            "alignItems": "center",
+                            "gap": "12px",
+                            "padding": "10px 16px",
+                            "backgroundColor": _SURFACE,
+                            "border": _BORDER,
+                            "borderRadius": "6px",
+                            "marginBottom": "12px"
+                        },
+                        children=[
+                            html.Span(
+                                id="selection-count",
+                                style={
+                                    "fontSize": "12px",
+                                    "fontWeight": 600,
+                                    "color": _TEXT_MUTED,
+                                    "marginRight": "4px"
+                                },
+                            ),
+                            _action_btn("📄 Clone selected", "bulk-clone-btn", variant="teal"),
+                            _action_btn("🗑️ Delete selected", "bulk-delete-btn", variant="red"),
+                            _action_btn("✕ Cancel", "cancel-selection-btn", variant="ghost"),
+                        ],
+                    ),
+                ],
+            ),
+
+            dag.AgGrid(
+                id="submissions",
+                style={
+                    "minHeight": "360px",
+                    "width": "100%",
+                },
+                defaultColDef={
+                    "cellRenderer": "markdown",
+                    "wrapHeaderText": True,
+                    "autoHeaderHeight": True,
+                    "sortable": True,
+                    "resizable": True,
+                },
+                columnSize="responsiveSizeToFit",
+                dashGridOptions={
+                    "rowSelection": "multiple",
+                    "suppressRowClickSelection": True,
+                    "masterDetail": True,
+                    "detailRowAutoHeight": True,
+                    "getRowId": "params.data.id",
+                    "suppressRowTransform": True,
+                },
+                columnDefs=column_defs,
+                getRowId="params.data.id",
+            ),
+        ],
+        style={"display": "none"},
+    )
