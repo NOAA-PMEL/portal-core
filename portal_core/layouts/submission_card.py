@@ -222,99 +222,129 @@ def create_submission_card():
 
                 dag.AgGrid(
                     id="submissions",
-                    # className="ag-theme-quartz-dark",
-                    defaultColDef={"cellRenderer": "markdown"},
+                    style={
+                        "minHeight": "360px",
+                        "width": "100%",
+                    },
+                    defaultColDef={
+                        "cellRenderer": "markdown",
+                        "wrapHeaderText": True,
+                        "autoHeaderHeight": True,
+                        "sortable": True,
+                        "resizable": True,
+                    },
                     columnSize="responsiveSizeToFit",
-
-                    # Enable multi-row selection with checkboxes
                     dashGridOptions={
                         "rowSelection": "multiple",
-                        "suppressRowClickSelection": True, #only checkboxes trigger selection
+                        "suppressRowClickSelection": True,
                         "masterDetail": True,
                         "detailRowAutoHeight": True,
                         "getRowId": "params.data.id",
                         "suppressRowTransform": True,
                     },
-                    
                     columnDefs=[
                         {
                             "field": "checkbox",
                             "headerName": "",
                             "checkboxSelection": True,
                             "headerCheckboxSelection": True,
-                            "maxWidth": 50, 
+                            "width": 48,
+                            "maxWidth": 48,
                             "pinned": "left",
                             "lockPosition": True,
+                            "sortable": False,
+                            "filter": False,
                             "suppressMenu": True,
                             "suppressMovable": True,
                         },
                         {
-                            "field": "id", 
-                            "headerName": "Submission", 
-                            "filter": True, "maxWidth": 185, 
+                            "field": "id",
+                            "headerName": "Submission",
+                            "filter": True,
+                            "width": 165,
+                            "minWidth": 145,
+                            "maxWidth": 185,
                             "cellRenderer": "SubmissionIdRenderer",
                             "cellClass": "overflow-visible",
-                            "cellStyle": {"overflow": "visible", "display": "flex", "alignItems": "center"}
+                            "cellStyle": {
+                                "overflow": "visible",
+                                "display": "flex",
+                                "alignItems": "center",
+                            },
                         },
-                        
-                        {"field": "date_created", "headerName": "Date Created", "filter": True, "maxWidth": 185},
-                        # {'field': "submitted_to_ncei", "headerName": "Sumbitted to NCEI"},
+                        {
+                            "headerName": "Submitted Files",
+                            "children": [
+                                {
+                                    "headerName": "Data Files",
+                                    "field": "data_files",
+                                    "colId": "data_files",
+                                    "cellRenderer": "DataFileListRenderer",
+                                    "autoHeight": True,
+                                    "flex": 1,
+                                    "minWidth": 280,
+                                    "filter": True,
+                                },
+                                {
+                                    "headerName": "Supplemental Files",
+                                    "field": "supp_files",
+                                    "colId": "supp_files",
+                                    "cellRenderer": "SuppFileListRenderer",
+                                    "autoHeight": True,
+                                    "width": 155,
+                                    "minWidth": 145,
+                                    "maxWidth": 170,
+                                    "filter": True,
+                                },
+                            ],
+                        },
+                        {
+                            "field": "date_created",
+                            "headerName": "Date Created",
+                            "filter": True,
+                            "width": 115,
+                            "minWidth": 100,
+                            "maxWidth": 130,
+                        },
                         {
                             "field": "date_submitted_to_ncei",
                             "headerName": "Date Submitted to NCEI",
                             "filter": True,
-                            "maxWidth": 280
-                        },
-                        {"headerName": "Submitted Files", "children": [
-                                # Column 1: DATA FILES -> Points to DataFileListRenderer
-                                {
-                                    "headerName": "Data Files", 
-                                    "field": "data_files",
-                                    "colId": "data_files", 
-                                    "cellRenderer": "DataFileListRenderer", # <--- DISTINCT RENDERER
-                                    "autoHeight": True,
-                                    "flex": 1,
-                                    "filter": True, 
-                                },
-                                # Column 2: SUPPLEMENTAL FILES -> Points to SuppFileListRenderer
-                                {
-                                    "headerName": "Supplemental Files", 
-                                    "field": "supp_files",
-                                    "colId": "supp_files",
-                                    "cellRenderer": "SuppFileListRenderer", # <--- DISTINCT RENDERER
-                                    "autoHeight": True,
-                                    "flex": 1,
-                                    "filter": True, 
-                                },
-                            ],
-                        
+                            "width": 135,
+                            "minWidth": 115,
+                            "maxWidth": 155,
                         },
                         {
                             "headerName": "Edit",
                             "field": "edit",
-                            "maxWidth": 120,
-                            # "pinned": "right", 
+                            "width": 95,
+                            "maxWidth": 105,
+                            "sortable": False,
+                            "filter": False,
                             "suppressMenu": True,
                             "cellRenderer": "EditDropdownButton",
                             "cellClass": "overflow-visible",
                             "cellStyle": {
-                                "display": "flex", 
-                                "justifyContent": "center", 
-                                "alignItems": "center"}
+                                "display": "flex",
+                                "justifyContent": "center",
+                                "alignItems": "center",
+                            },
                         },
                         {
                             "field": "submit",
                             "headerName": "Submit",
-                            "wrapHeaderText": True,
-                            'maxWidth': 120,
-                            # "pinned": "right",
+                            "width": 105,
+                            "maxWidth": 115,
+                            "sortable": False,
+                            "filter": False,
                             "suppressMenu": True,
                             "cellRenderer": "SubmitDropdownButton",
                             "cellClass": "overflow-visible",
                             "cellStyle": {
-                                "display": "flex", 
-                                "justifyContent": "center", 
-                                "alignItems": "center"}
+                                "display": "flex",
+                                "justifyContent": "center",
+                                "alignItems": "center",
+                            },
                         },
                     ],
                     getRowId="params.data.id",

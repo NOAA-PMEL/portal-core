@@ -7,6 +7,44 @@
     color: white !important;
 }
 
+/* Dynamic full-viewport layout: keep footer visible without scrolling */
+*:has(> #past-submissions) {
+    display: flex !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    min-height: 100vh !important;
+}
+
+*:has(> #past-submissions) > * {
+    flex: 0 0 auto;
+    width: 100%;
+}
+
+#past-submissions:not([style*="display: none"]) {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+}
+
+#past-submissions > *,
+#past-submissions div:has(> #submissions) > * {
+    flex: 0 0 auto;
+}
+
+#past-submissions div:has(> #submissions),
+#past-submissions #submissions {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-height: 360px !important;
+}
+
+#past-submissions #submissions > div {
+    flex: 1 1 auto !important;
+    min-height: 360px !important;
+}
+
 /* TURN ORCID LINK BLUE ON HOVER START */
 /* .orcid-link, 
 .orcid-link:visited, 
