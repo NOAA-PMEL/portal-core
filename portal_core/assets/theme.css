@@ -27,14 +27,22 @@
     min-height: 0 !important;
 }
 
-#past-submissions > * {
+#past-submissions > *,
+#past-submissions div:has(> #submissions) > * {
     flex: 0 0 auto;
 }
 
+#past-submissions div:has(> #submissions),
 #past-submissions #submissions {
+    display: flex !important;
+    flex-direction: column !important;
     flex: 1 1 auto !important;
     min-height: 360px !important;
-    height: 100% !important;
+}
+
+#past-submissions #submissions > div {
+    flex: 1 1 auto !important;
+    min-height: 360px !important;
 }
 
 /* TURN ORCID LINK BLUE ON HOVER START */

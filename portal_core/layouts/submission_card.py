@@ -223,9 +223,7 @@ def create_submission_card():
                 dag.AgGrid(
                     id="submissions",
                     style={
-                        "flex": "1 1 auto",
                         "minHeight": "360px",
-                        "height": "100%",
                         "width": "100%",
                     },
                     defaultColDef={
