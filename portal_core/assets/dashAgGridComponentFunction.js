@@ -347,7 +347,7 @@ dagcomponentfuncs.SuppFileListRenderer = function (props) {
             onClick: onFileClick,
             style: {
                 backgroundColor: '#fff3e0', border: '1px solid #ffb74d', borderRadius: '4px',
-                padding: '2px 8px', marginBottom: '4px', cursor: 'pointer', width: '95%',
+                padding: '2px 8px', marginBottom: '4px', cursor: 'pointer', width: 'fit-content', maxWidth: '100%',
                 
                 // Forces the box to match the vertical thickness of the data file boxes
                 minHeight: '36px', 

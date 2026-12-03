@@ -193,7 +193,6 @@ def create_submission_card():
                     "autoHeight": True,
                     "flex": 2,
                     "minWidth": 280,
-                    "maxWidth": 460,
                     "filter": True,
                 },
                 {
@@ -204,7 +203,6 @@ def create_submission_card():
                     "autoHeight": True,
                     "flex": 1,
                     "minWidth": 165,
-                    "maxWidth": 280,
                     "filter": True,
                 },
             ],
