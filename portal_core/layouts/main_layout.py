@@ -32,10 +32,10 @@ def get_layout(app, portal):
             # Past submission card
             create_submission_card(),
 
-            # Footer
-            create_footer(app),
-
             # Preview card
             create_preview_card(),
+
+            # Footer
+            create_footer(app),
         ],
     )

@@ -45,6 +45,10 @@
     min-height: 360px !important;
 }
 
+#preview-card:not([style*="display: none"]):not([style*="display:none"]) {
+    flex: 1 1 auto !important;
+}
+
 /* TURN ORCID LINK BLUE ON HOVER START */
 /* .orcid-link, 
 .orcid-link:visited, 
