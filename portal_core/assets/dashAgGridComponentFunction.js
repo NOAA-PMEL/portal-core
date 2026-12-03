@@ -422,78 +422,75 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
     if (errors === null || errors === undefined) {
         return React.createElement(
             'span',
-            { style: { color: '#777', fontStyle: 'italic', fontSize: '0.85em' } },
+            { style: { color: '#777', fontStyle: 'italic', fontSize: '0.85em', lineHeight: '1.2' } },
             'Not validated'
         );
     }
+
+    var basePillStyle = {
+        display: 'inline-flex',
+        alignItems: 'center',
+        lineHeight: '1.2',
+        fontSize: '11px',
+        fontWeight: '600',
+        fontVariantNumeric: 'tabular-nums',
+        padding: '3px 9px',
+        borderRadius: '999px',
+        whiteSpace: 'nowrap',
+    };
 
     if (errors === 0 && (!warnings || warnings === 0)) {
         return React.createElement(
             'span',
             {
-                style: {
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
+                title: 'No validation errors or warnings',
+                style: Object.assign({}, basePillStyle, {
                     backgroundColor: 'rgba(56, 217, 169, 0.14)',
                     border: '1px solid rgba(56, 217, 169, 0.45)',
                     color: '#38d9a9',
-                    fontSize: '11px',
-                    fontWeight: '600',
-                    padding: '2px 8px',
-                    borderRadius: '10px',
-                    whiteSpace: 'nowrap',
-                }
+                })
             },
             '✓ Valid'
         );
     }
 
     var badges = [];
+    var tooltipParts = [];
+
     if (errors > 0) {
+        var errLabel = errors + (errors === 1 ? ' error' : ' errors');
+        tooltipParts.push(errLabel);
         badges.push(
             React.createElement(
                 'span',
                 {
                     key: 'err',
-                    style: {
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        backgroundColor: 'rgba(255, 92, 92, 0.16)',
-                        border: '1px solid rgba(255, 92, 92, 0.55)',
+                    style: Object.assign({}, basePillStyle, {
+                        backgroundColor: 'rgba(255, 92, 92, 0.15)',
+                        border: '1px solid rgba(255, 92, 92, 0.5)',
                         color: '#ff7b7b',
-                        fontSize: '11px',
-                        fontWeight: '600',
-                        padding: '2px 8px',
-                        borderRadius: '10px',
-                        whiteSpace: 'nowrap',
-                    }
+                    })
                 },
-                errors + (errors === 1 ? ' error' : ' errors')
+                errLabel
             )
         );
     }
 
     if (warnings > 0) {
+        var warnLabel = warnings + (warnings === 1 ? ' warning' : ' warnings');
+        tooltipParts.push(warnLabel);
         badges.push(
             React.createElement(
                 'span',
                 {
                     key: 'warn',
-                    style: {
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        backgroundColor: 'rgba(247, 180, 79, 0.15)',
-                        border: '1px solid rgba(247, 180, 79, 0.5)',
+                    style: Object.assign({}, basePillStyle, {
+                        backgroundColor: 'rgba(247, 180, 79, 0.14)',
+                        border: '1px solid rgba(247, 180, 79, 0.48)',
                         color: '#f7b44f',
-                        fontSize: '11px',
-                        fontWeight: '600',
-                        padding: '2px 8px',
-                        borderRadius: '10px',
-                        whiteSpace: 'nowrap',
-                    }
+                    })
                 },
-                warnings + (warnings === 1 ? ' warning' : ' warnings')
+                warnLabel
             )
         );
     }
@@ -501,12 +498,13 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
     return React.createElement(
         'div',
         {
+            title: tooltipParts.join(', '),
             style: {
-                display: 'flex',
-                flexWrap: 'wrap',
+                display: 'inline-flex',
+                flexWrap: 'nowrap',
                 alignItems: 'center',
-                gap: '5px',
-                padding: '4px 0',
+                gap: '6px',
+                lineHeight: '1.2',
             }
         },
         badges
