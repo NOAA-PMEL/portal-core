@@ -135,6 +135,8 @@ class Submission(Base):
     id: Mapped[str] = mapped_column(String(16), primary_key=True, autoincrement=False) # Use create_submission_id in utils.identifier_utils and give user_id to create unique_hash
     submitted_to_ncei: Mapped[Optional[Boolean]] = mapped_column(Boolean)
     date_submitted_to_ncei: Mapped[Optional[DateTime]] = mapped_column(DateTime)
+    error_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    warning_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
     modified: Mapped[DateTime] = mapped_column(
         DateTime, onupdate=func.now(), server_default=func.now()
