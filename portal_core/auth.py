@@ -89,12 +89,12 @@ def init_auth(server: flask.Flask) -> None:
     if getattr(server, "_portal_auth_initialized", False) or "auth_login" in server.view_functions:
         return
     server._portal_auth_initialized = True
+
     if not server.secret_key:
         env_secret = os.environ.get("FLASK_SECRET_KEY") or os.environ.get("SECRET_KEY")
         if env_secret:
             server.secret_key = env_secret
         else:
-            # Deterministic across Gunicorn workers when FLASK_SECRET_KEY is not yet set
             server.secret_key = hashlib.sha256(
                 f"portal-core-session:{connection_string}".encode("utf-8")
             ).hexdigest()
@@ -102,7 +102,6 @@ def init_auth(server: flask.Flask) -> None:
     server.config.setdefault("SESSION_COOKIE_HTTPONLY", True)
     server.config.setdefault("SESSION_COOKIE_SAMESITE", "Lax")
 
-    # Ensure url_for(..., _external=True) generates https:// behind Dash Enterprise's proxy
     server.wsgi_app = ProxyFix(server.wsgi_app, x_proto=1, x_host=1)
 
     login_manager.init_app(server)
@@ -120,7 +119,6 @@ def init_auth(server: flask.Flask) -> None:
                 session.expunge(user)
             return user
 
-    # Register Google OIDC
     if os.environ.get("GOOGLE_CLIENT_ID") and os.environ.get("GOOGLE_CLIENT_SECRET"):
         oauth.register(
             name="google",
@@ -130,7 +128,6 @@ def init_auth(server: flask.Flask) -> None:
             client_kwargs={"scope": "openid email profile"},
         )
 
-    # Register GitHub OAuth2
     if os.environ.get("GITHUB_CLIENT_ID") and os.environ.get("GITHUB_CLIENT_SECRET"):
         oauth.register(
             name="github",
@@ -142,7 +139,6 @@ def init_auth(server: flask.Flask) -> None:
             client_kwargs={"scope": "read:user user:email"},
         )
 
-    # Register Generic Enterprise OIDC (e.g., NOAA ICAM / Login.gov CAC/PIV)
     if (
         os.environ.get("OIDC_CLIENT_ID")
         and os.environ.get("OIDC_CLIENT_SECRET")
@@ -155,63 +151,6 @@ def init_auth(server: flask.Flask) -> None:
             server_metadata_url=os.environ["OIDC_METADATA_URL"],
             client_kwargs={"scope": os.environ.get("OIDC_SCOPE", "openid email profile")},
         )
-
-    routes_prefix = os.getenv("DASH_ROUTES_PATHNAME_PREFIX", "/")
-    if not routes_prefix.endswith("/"):
-        routes_prefix += "/"
-
-    @server.route(f"{routes_prefix}auth/login/<provider>")
-    def auth_login(provider: str):
-        client = oauth.create_client(provider)
-        if client is None:
-            flask.abort(404, description=f"OAuth provider '{provider}' is not configured.")
-        redirect_uri = flask.url_for("auth_callback", provider=provider, _external=True)
-        return client.authorize_redirect(redirect_uri)
-
-    @server.route(f"{routes_prefix}auth/callback/<provider>")
-    def auth_callback(provider: str):
-        client = oauth.create_client(provider)
-        if client is None:
-            flask.abort(404, description=f"OAuth provider '{provider}' is not configured.")
-
-        token = client.authorize_access_token()
-        email = None
-        provider_sub = None
-        display_name = None
-
-        if provider == "github":
-            profile = client.get("user", token=token).json()
-            provider_sub = str(profile.get("id")) if profile.get("id") is not None else None
-            display_name = profile.get("name") or profile.get("login")
-            email = profile.get("email")
-            if not email:
-                emails_resp = client.get("user/emails", token=token).json()
-                primary = next(
-                    (e["email"] for e in emails_resp if e.get("primary") and e.get("verified")),
-                    None,
-                )
-                verified = next((e["email"] for e in emails_resp if e.get("verified")), None)
-                email = primary or verified
-        else:
-            # OpenID Connect (Google, NOAA ICAM, Login.gov)
-            userinfo = token.get("userinfo") or client.userinfo(token=token)
-            email = userinfo.get("email")
-            provider_sub = userinfo.get("sub")
-            display_name = userinfo.get("name") or userinfo.get("preferred_username")
-
-        if not email:
-            log.error("OAuth login for provider=%s succeeded but returned no verified email.", provider)
-            app_root = flask.request.url.split("/auth/")[0] + "/"
-            return flask.redirect(app_root)
-
-        user = _upsert_oauth_user(
-            provider=provider,
-            email=email,
-            provider_sub=provider_sub,
-            display_name=display_name,
-        )
-        login_user(user, remember=True)
-        return flask.redirect(routes_prefix)
 
     routes_prefix = os.getenv("DASH_ROUTES_PATHNAME_PREFIX", "/")
     if not routes_prefix.endswith("/"):
@@ -245,34 +184,4 @@ def init_auth(server: flask.Flask) -> None:
             if not email:
                 emails_resp = client.get("user/emails", token=token).json()
                 primary = next(
-                    (e["email"] for e in emails_resp if e.get("primary") and e.get("verified")),
-                    None,
-                )
-                verified = next((e["email"] for e in emails_resp if e.get("verified")), None)
-                email = primary or verified
-        else:
-            userinfo = token.get("userinfo") or client.userinfo(token=token)
-            email = userinfo.get("email")
-            provider_sub = userinfo.get("sub")
-            display_name = userinfo.get("name") or userinfo.get("preferred_username")
-
-        if not email:
-            log.error("OAuth login for provider=%s succeeded but returned no verified email.", provider)
-            app_root = flask.request.url.split("/auth/")[0] + "/"
-            return flask.redirect(f"{app_root}?auth_error=missing_email")
-
-        user = _upsert_oauth_user(
-            provider=provider,
-            email=email,
-            provider_sub=provider_sub,
-            display_name=display_name,
-        )
-        login_user(user, remember=True)
-        app_root = flask.request.url.split("/auth/")[0] + "/"
-        return flask.redirect(app_root)
-
-    @server.route(f"{routes_prefix}auth/logout")
-    def auth_logout():
-        logout_user()
-        app_root = flask.request.url.split("/auth/")[0] + "/"
-        return flask.redirect(app_root)
+                    (e["email"] for e in emails_resp if e.get("
