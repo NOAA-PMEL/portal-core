@@ -16,11 +16,13 @@ def create_header(app):
             ddk.Title(get_config().PAGE_TITLE),
             html.Div(
                 style={
-                    "marginLeft": "auto",
+                    "position": "absolute",
+                    "right": "24px",
+                    "top": "50%",
+                    "transform": "translateY(-50%)",
                     "display": "flex",
                     "alignItems": "center",
                     "gap": "16px",
-                    "marginRight": "24px",
                 },
                 children=[
                     html.Div(
@@ -47,6 +49,6 @@ def create_header(app):
                 ],
             ),
         ],
-        style={"height": "140px"},
+        style={"height": "140px", "position": "relative"},
         border_width="3",
     )
