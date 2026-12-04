@@ -154,7 +154,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             raise exceptions.PreventUpdate
         return [[]]
 
-@app.callback(
+    @app.callback(
         [
             Output("past-submissions", "style", allow_duplicate=True),
             Output("files", "options", allow_duplicate=True),
