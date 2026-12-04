@@ -86,6 +86,9 @@ def _upsert_oauth_user(
 
 def init_auth(server: flask.Flask) -> None:
     """Initialize Flask-Login, ProxyFix, Authlib OAuth clients, and auth routes."""
+    if getattr(server, "_portal_auth_initialized", False) or "auth_login" in server.view_functions:
+        return
+    server._portal_auth_initialized = True
     if not server.secret_key:
         env_secret = os.environ.get("FLASK_SECRET_KEY") or os.environ.get("SECRET_KEY")
         if env_secret:
