@@ -482,7 +482,7 @@ dagcomponentfuncs.SubmissionIdRenderer = function (props) {
         '  white-space: nowrap;' +
         '  box-sizing: border-box;' +
         '}' +
-        '@container (max-width: 168px) {' +
+        '@container (max-width: 162px) {' +
         '  .portal-val-badges {' +
         '    flex-direction: column;' +
         '    align-items: flex-start;' +
