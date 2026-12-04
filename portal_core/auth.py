@@ -198,7 +198,8 @@ def init_auth(server: flask.Flask) -> None:
 
         if not email:
             log.error("OAuth login for provider=%s succeeded but returned no verified email.", provider)
-            return flask.redirect(f"{routes_prefix}?auth_error=missing_email")
+            app_root = flask.request.url.split("/auth/")[0] + "/"
+            return flask.redirect(app_root)
 
         user = _upsert_oauth_user(
             provider=provider,
@@ -209,7 +210,11 @@ def init_auth(server: flask.Flask) -> None:
         login_user(user, remember=True)
         return flask.redirect(routes_prefix)
 
-    @server.route(f"{routes_prefix}auth/logout")
-    def auth_logout():
-        logout_user()
-        return flask.redirect(routes_prefix)
+    @server.route(f"{routes_prefix}auth/login/<provider>")
+    def auth_login(provider: str):
+        client = oauth.create_client(provider)
+        if client is None:
+            flask.abort(404, description=f"OAuth provider '{provider}' is not configured.")
+        base_url = flask.request.url.split("?")[0]
+        redirect_uri = base_url.replace(f"/auth/login/{provider}", f"/auth/callback/{provider}")
+        return client.authorize_redirect(redirect_uri)

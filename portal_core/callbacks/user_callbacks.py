@@ -6,6 +6,7 @@ from dash import Input, Output, State, ctx, exceptions
 from flask_login import login_user
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from flask_login import login_user, logout_user
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from portal_core.constants import (
@@ -97,6 +98,7 @@ def register_user_callbacks(app):
         ],
         [
             Input("header", "children"),
+            Input("logout-button", "n_clicks"),
             Input("auth-submit-btn", "n_clicks"),
             Input("auth-email-input", "n_submit"),
             Input("auth-password-input", "n_submit"),
@@ -111,6 +113,7 @@ def register_user_callbacks(app):
     )
     def handle_auth_and_session(
         _header,
+        logout_clicks,
         _submit_clicks,
         _email_submit,
         _pw_submit,
@@ -121,10 +124,18 @@ def register_user_callbacks(app):
     ):
         triggered = ctx.triggered_id
 
-        # Local email/password login or registration submit
-        if triggered in {"auth-submit-btn", "auth-email-input", "auth-password-input"}:
-            email = (email_input or "").strip().lower()
-            password = password_input or ""
+        if triggered == "logout-button" and logout_clicks:
+            logout_user()
+            return [
+                None,
+                "You are not logged in...",
+                [],
+                HIDDEN_BLOCK,
+                _AUTH_MODAL_VISIBLE,
+                HIDDEN_BLOCK,
+                "",
+                HIDDEN_BLOCK,
+            ]
 
             if not email or "@" not in email or len(password) < 8:
                 return [

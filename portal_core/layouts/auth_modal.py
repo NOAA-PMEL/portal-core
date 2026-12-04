@@ -15,7 +15,7 @@ def create_auth_modal():
     oauth_buttons = [
         html.A(
             p["label"],
-            href=f"{routes_prefix}auth/login/{p['id']}",
+            href=f"auth/login/{p['id']}",
             style={
                 "display": "block",
                 "width": "100%",
