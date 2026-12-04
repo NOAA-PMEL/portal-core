@@ -5,24 +5,36 @@ from portal_core.utils import portal_asset_url
 
 
 def create_header(app):
-    """Create the application header with logo and user info."""
+    """Create the application header with logo, centered title, and user info."""
     return ddk.Header(
         id="header",
         children=[
-            ddk.Logo(
-                portal_asset_url(get_config().HEADER_LOGO),
-                style={"padding": 15},
+            html.Div(
+                style={"flex": "1", "display": "flex", "alignItems": "center"},
+                children=[
+                    ddk.Logo(
+                        portal_asset_url(get_config().HEADER_LOGO),
+                        style={"padding": 15},
+                    ),
+                ],
             ),
-            ddk.Title(get_config().PAGE_TITLE),
+            html.Div(
+                style={"flex": "0 0 auto", "textAlign": "center"},
+                children=[
+                    ddk.Title(
+                        get_config().PAGE_TITLE,
+                        style={"margin": 0, "float": "none"},
+                    ),
+                ],
+            ),
             html.Div(
                 style={
-                    "position": "absolute",
-                    "right": "24px",
-                    "top": "50%",
-                    "transform": "translateY(-50%)",
+                    "flex": "1",
                     "display": "flex",
                     "alignItems": "center",
+                    "justifyContent": "flex-end",
                     "gap": "16px",
+                    "paddingRight": "24px",
                 },
                 children=[
                     html.Div(
@@ -49,6 +61,11 @@ def create_header(app):
                 ],
             ),
         ],
-        style={"height": "140px", "position": "relative"},
+        style={
+            "height": "140px",
+            "display": "flex",
+            "alignItems": "center",
+            "justifyContent": "space-between",
+        },
         border_width="3",
     )
