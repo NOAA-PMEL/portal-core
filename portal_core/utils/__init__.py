@@ -23,6 +23,16 @@ from portal_core.utils.file_display_utils import create_file_list_from_dataframe
 from portal_core.utils.identifer_utils import create_submission_id
 from portal_core.utils.layout_utils import _section_label
 from portal_core.utils.clone_submission import clone_submission
+from portal_core.utils.auth_utils import (
+    AuthenticationError,
+    LOCKED_SUBMISSION_STATUSES,
+    SubmissionAccessError,
+    SubmissionLockedError,
+    get_or_create_current_user,
+    is_user_admin,
+    require_submission_access,
+    resolve_current_user_identifier,
+)
 
 __all__ = [
     'sha256sum', 
@@ -48,5 +58,13 @@ __all__ = [
     'create_submission_id',
     '_section_label',
     "_normalize_upload",
-    "clone_submission"
+    "clone_submission",
+    "AuthenticationError",
+    "LOCKED_SUBMISSION_STATUSES",
+    "SubmissionAccessError",
+    "SubmissionLockedError",
+    "get_or_create_current_user",
+    "is_user_admin",
+    "require_submission_access",
+    "resolve_current_user_identifier",
 ]
