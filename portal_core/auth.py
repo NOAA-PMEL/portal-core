@@ -213,7 +213,7 @@ def init_auth(server: flask.Flask) -> None:
         login_user(user, remember=True)
         return flask.redirect(routes_prefix)
 
-routes_prefix = os.getenv("DASH_ROUTES_PATHNAME_PREFIX", "/")
+    routes_prefix = os.getenv("DASH_ROUTES_PATHNAME_PREFIX", "/")
     if not routes_prefix.endswith("/"):
         routes_prefix += "/"
 
