@@ -3,10 +3,9 @@ Callbacks related to user authentication and session initialization.
 """
 import json
 from dash import Input, Output, State, ctx, exceptions
-from flask_login import login_user
+from flask_login import login_user, logout_user
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from flask_login import login_user, logout_user
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from portal_core.constants import (
@@ -32,6 +31,30 @@ _AUTH_MODAL_VISIBLE = {
     "justifyContent": "center",
 }
 _AUTH_MODAL_HIDDEN = {**_AUTH_MODAL_VISIBLE, "display": "none"}
+
+_ERROR_BANNER_VISIBLE = {
+    "display": "block",
+    "backgroundColor": "rgba(255, 107, 107, 0.12)",
+    "border": "1px solid rgba(255, 107, 107, 0.35)",
+    "color": "#ff6b6b",
+    "borderRadius": "4px",
+    "padding": "8px 12px",
+    "fontSize": "12px",
+    "marginBottom": "12px",
+}
+
+
+def _unauthenticated_response(error_message: str = ""):
+    return [
+        None,
+        "You are not logged in...",
+        [],
+        HIDDEN_BLOCK,
+        _AUTH_MODAL_VISIBLE,
+        HIDDEN_BLOCK,
+        error_message,
+        _ERROR_BANNER_VISIBLE if error_message else HIDDEN_BLOCK,
+    ]
 
 
 def _build_authenticated_response(user: DashboardUser):
@@ -126,28 +149,16 @@ def register_user_callbacks(app):
 
         if triggered == "logout-button" and logout_clicks:
             logout_user()
-            return [
-                None,
-                "You are not logged in...",
-                [],
-                HIDDEN_BLOCK,
-                _AUTH_MODAL_VISIBLE,
-                HIDDEN_BLOCK,
-                "",
-                HIDDEN_BLOCK,
-            ]
+            return _unauthenticated_response()
+
+        if triggered in {"auth-submit-btn", "auth-email-input", "auth-password-input"}:
+            email = (email_input or "").strip().lower()
+            password = password_input or ""
 
             if not email or "@" not in email or len(password) < 8:
-                return [
-                    None,
-                    "You are not logged in...",
-                    [],
-                    HIDDEN_BLOCK,
-                    _AUTH_MODAL_VISIBLE,
-                    HIDDEN_BLOCK,
-                    "Enter a valid email address and a password of at least 8 characters.",
-                    {"display": "block", "backgroundColor": "rgba(255, 107, 107, 0.12)", "border": "1px solid rgba(255, 107, 107, 0.35)", "color": "#ff6b6b", "borderRadius": "4px", "padding": "8px 12px", "fontSize": "12px", "marginBottom": "12px"},
-                ]
+                return _unauthenticated_response(
+                    "Enter a valid email address and a password of at least 8 characters."
+                )
 
             with Session(postgres_engine) as session:
                 user = session.scalars(
@@ -156,16 +167,9 @@ def register_user_callbacks(app):
 
                 if auth_mode == "register":
                     if user is not None:
-                        return [
-                            None,
-                            "You are not logged in...",
-                            [],
-                            HIDDEN_BLOCK,
-                            _AUTH_MODAL_VISIBLE,
-                            HIDDEN_BLOCK,
-                            "An account with this email already exists. Please sign in instead.",
-                            {"display": "block", "backgroundColor": "rgba(255, 107, 107, 0.12)", "border": "1px solid rgba(255, 107, 107, 0.35)", "color": "#ff6b6b", "borderRadius": "4px", "padding": "8px 12px", "fontSize": "12px", "marginBottom": "12px"},
-                        ]
+                        return _unauthenticated_response(
+                            "An account with this email already exists. Please sign in instead."
+                        )
                     user = DashboardUser(
                         email=email,
                         display_name=(display_name or "").strip() or None,
@@ -176,17 +180,14 @@ def register_user_callbacks(app):
                     session.commit()
                     session.refresh(user)
                 else:
-                    if user is None or not user.password_hash or not check_password_hash(user.password_hash, password):
-                        return [
-                            None,
-                            "You are not logged in...",
-                            [],
-                            HIDDEN_BLOCK,
-                            _AUTH_MODAL_VISIBLE,
-                            HIDDEN_BLOCK,
-                            "Invalid email or password (or this account uses Google/GitHub sign-in).",
-                            {"display": "block", "backgroundColor": "rgba(255, 107, 107, 0.12)", "border": "1px solid rgba(255, 107, 107, 0.35)", "color": "#ff6b6b", "borderRadius": "4px", "padding": "8px 12px", "fontSize": "12px", "marginBottom": "12px"},
-                        ]
+                    if (
+                        user is None
+                        or not user.password_hash
+                        or not check_password_hash(user.password_hash, password)
+                    ):
+                        return _unauthenticated_response(
+                            "Invalid email or password (or this account uses Google/GitHub sign-in)."
+                        )
 
                 login_user(user, remember=True)
                 return _build_authenticated_response(user)
@@ -197,13 +198,4 @@ def register_user_callbacks(app):
                 user = get_or_create_current_user(session)
                 return _build_authenticated_response(user)
         except AuthenticationError:
-            return [
-                None,
-                "You are not logged in...",
-                [],
-                HIDDEN_BLOCK,
-                _AUTH_MODAL_VISIBLE,
-                HIDDEN_BLOCK,
-                "",
-                HIDDEN_BLOCK,
-            ]
+            return _unauthenticated_response()
