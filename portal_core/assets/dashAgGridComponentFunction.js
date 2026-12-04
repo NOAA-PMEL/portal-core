@@ -430,6 +430,61 @@ dagcomponentfuncs.SubmissionIdRenderer = function (props) {
 // ===================================================================
 // 5. VALIDATION SUMMARY RENDERER (Errors + Warnings Badges)
 // ===================================================================
+(function ensureValidationContainerStyle() {
+    if (typeof document === 'undefined' || document.getElementById('portal-val-container-css')) {
+        return;
+    }
+    var style = document.createElement('style');
+    style.id = 'portal-val-container-css';
+    style.textContent =
+        '.portal-val-cell {' +
+        '  container-type: inline-size;' +
+        '  width: 100%;' +
+        '  height: 100%;' +
+        '  display: flex;' +
+        '  align-items: center;' +
+        '}' +
+        '.portal-val-badges {' +
+        '  display: flex;' +
+        '  flex-direction: row;' +
+        '  flex-wrap: nowrap;' +
+        '  align-items: center;' +
+        '  gap: 6px;' +
+        '  line-height: 1;' +
+        '}' +
+        '.portal-val-pill {' +
+        '  display: inline-flex;' +
+        '  align-items: center;' +
+        '  justify-content: center;' +
+        '  height: 19px;' +
+        '  min-height: 19px;' +
+        '  max-height: 19px;' +
+        '  line-height: 1;' +
+        '  font-size: 11px;' +
+        '  font-weight: 600;' +
+        '  font-variant-numeric: tabular-nums;' +
+        '  padding: 0 8px;' +
+        '  border-radius: 999px;' +
+        '  white-space: nowrap;' +
+        '  box-sizing: border-box;' +
+        '}' +
+        '@container (max-width: 168px) {' +
+        '  .portal-val-badges {' +
+        '    flex-direction: column;' +
+        '    align-items: flex-start;' +
+        '    justify-content: center;' +
+        '    gap: 2px;' +
+        '  }' +
+        '  .portal-val-pill {' +
+        '    height: 17px;' +
+        '    min-height: 17px;' +
+        '    max-height: 17px;' +
+        '    padding: 0 7px;' +
+        '  }' +
+        '}';
+    document.head.appendChild(style);
+})();
+
 dagcomponentfuncs.ValidationRenderer = function (props) {
     var data = props.data || {};
     var errors = data.error_count;
@@ -443,35 +498,23 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
         );
     }
 
-    var basePillStyle = {
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: '18px',
-        minHeight: '18px',
-        maxHeight: '18px',
-        lineHeight: '1',
-        fontSize: '11px',
-        fontWeight: '600',
-        fontVariantNumeric: 'tabular-nums',
-        padding: '0 8px',
-        borderRadius: '999px',
-        whiteSpace: 'nowrap',
-        boxSizing: 'border-box',
-    };
-
     if (errors === 0 && (!warnings || warnings === 0)) {
         return React.createElement(
-            'span',
-            {
-                title: 'No validation errors or warnings',
-                style: Object.assign({}, basePillStyle, {
-                    backgroundColor: 'rgba(56, 217, 169, 0.14)',
-                    border: '1px solid rgba(56, 217, 169, 0.50)',
-                    color: '#63e6be',
-                })
-            },
-            '✓ Valid'
+            'div',
+            { className: 'portal-val-cell' },
+            React.createElement(
+                'span',
+                {
+                    className: 'portal-val-pill',
+                    title: 'No validation errors or warnings',
+                    style: {
+                        backgroundColor: 'rgba(56, 217, 169, 0.14)',
+                        border: '1px solid rgba(56, 217, 169, 0.50)',
+                        color: '#63e6be',
+                    }
+                },
+                '✓ Valid'
+            )
         );
     }
 
@@ -486,11 +529,12 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
                 'span',
                 {
                     key: 'err',
-                    style: Object.assign({}, basePillStyle, {
+                    className: 'portal-val-pill',
+                    style: {
                         backgroundColor: 'rgba(247, 111, 111, 0.16)',
                         border: '1px solid rgba(247, 111, 111, 0.55)',
                         color: '#ff8787',
-                    })
+                    }
                 },
                 fullErr
             )
@@ -505,11 +549,12 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
                 'span',
                 {
                     key: 'warn',
-                    style: Object.assign({}, basePillStyle, {
+                    className: 'portal-val-pill',
+                    style: {
                         backgroundColor: 'rgba(247, 180, 79, 0.14)',
                         border: '1px solid rgba(247, 180, 79, 0.50)',
                         color: '#ffc078',
-                    })
+                    }
                 },
                 fullWarn
             )
@@ -518,18 +563,7 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
 
     return React.createElement(
         'div',
-        {
-            title: tooltipParts.join(', '),
-            style: {
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                alignContent: 'center',
-                rowGap: '3px',
-                columnGap: '5px',
-                lineHeight: '1',
-            }
-        },
-        badges
+        { className: 'portal-val-cell', title: tooltipParts.join(', ') },
+        React.createElement('div', { className: 'portal-val-badges' }, badges)
     );
 };

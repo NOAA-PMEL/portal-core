@@ -222,8 +222,8 @@ def create_submission_card():
                 "headerName": "Validation",
                 "valueGetter": "params.data.error_count == null ? -1 : params.data.error_count",
                 "cellRenderer": "ValidationRenderer",
-                "width": 185,
-                "minWidth": 105,
+                "width": 195,
+                "minWidth": 115,
                 "maxWidth": 230,
                 "filter": False,
                 "cellStyle": {
