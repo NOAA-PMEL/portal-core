@@ -288,7 +288,7 @@ dagcomponentfuncs.DataFileListRenderer = function (props) {
         function onFileClick(e) {
             e.stopPropagation();
             window.dash_clientside.set_props("file-click-store", {
-                data: { filename: filename, db_id: props.node.id, colId: props.column.colId }
+                data: { filename: filename, db_id: props.node.id, colId: props.column.colId, ts: Date.now() }
             });
         }
 
@@ -347,7 +347,21 @@ dagcomponentfuncs.DataFileListRenderer = function (props) {
 // ===================================================================
 dagcomponentfuncs.SuppFileListRenderer = function (props) {
     if (!props.value || props.value.length === 0) {
-        return React.createElement('span', {style: {color: '#aaa', fontStyle: 'italic', fontSize: '0.9em'}}, 'No supplemental files');
+        return React.createElement(
+            'span',
+            {
+                style: {
+                    color: '#aaa',
+                    fontStyle: 'italic',
+                    fontSize: '0.88em',
+                    lineHeight: '1.25',
+                    whiteSpace: 'normal',
+                    display: 'inline-block',
+                    maxWidth: '100%',
+                }
+            },
+            'No supplemental files'
+        );
     }
     var fileItems = props.value.map(function(filename) {
         function onFileClick(e) {
@@ -430,6 +444,61 @@ dagcomponentfuncs.SubmissionIdRenderer = function (props) {
 // ===================================================================
 // 5. VALIDATION SUMMARY RENDERER (Errors + Warnings Badges)
 // ===================================================================
+(function ensureValidationContainerStyle() {
+    if (typeof document === 'undefined' || document.getElementById('portal-val-container-css')) {
+        return;
+    }
+    var style = document.createElement('style');
+    style.id = 'portal-val-container-css';
+    style.textContent =
+        '.portal-val-cell {' +
+        '  container-type: inline-size;' +
+        '  width: 100%;' +
+        '  height: 100%;' +
+        '  display: flex;' +
+        '  align-items: center;' +
+        '}' +
+        '.portal-val-badges {' +
+        '  display: flex;' +
+        '  flex-direction: row;' +
+        '  flex-wrap: nowrap;' +
+        '  align-items: center;' +
+        '  gap: 6px;' +
+        '  line-height: 1;' +
+        '}' +
+        '.portal-val-pill {' +
+        '  display: inline-flex;' +
+        '  align-items: center;' +
+        '  justify-content: center;' +
+        '  height: 19px;' +
+        '  min-height: 19px;' +
+        '  max-height: 19px;' +
+        '  line-height: 1;' +
+        '  font-size: 11px;' +
+        '  font-weight: 600;' +
+        '  font-variant-numeric: tabular-nums;' +
+        '  padding: 0 8px;' +
+        '  border-radius: 999px;' +
+        '  white-space: nowrap;' +
+        '  box-sizing: border-box;' +
+        '}' +
+        '@container (max-width: 162px) {' +
+        '  .portal-val-badges {' +
+        '    flex-direction: column;' +
+        '    align-items: flex-start;' +
+        '    justify-content: center;' +
+        '    gap: 2px;' +
+        '  }' +
+        '  .portal-val-pill {' +
+        '    height: 17px;' +
+        '    min-height: 17px;' +
+        '    max-height: 17px;' +
+        '    padding: 0 7px;' +
+        '  }' +
+        '}';
+    document.head.appendChild(style);
+})();
+
 dagcomponentfuncs.ValidationRenderer = function (props) {
     var data = props.data || {};
     var errors = data.error_count;
@@ -443,40 +512,23 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
         );
     }
 
-    var colWidth = (props.column && props.column.getActualWidth)
-        ? props.column.getActualWidth()
-        : 190;
-    var isCompact = colWidth < 175;
-
-    var basePillStyle = {
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: '19px',
-        minHeight: '19px',
-        maxHeight: '19px',
-        lineHeight: '1',
-        fontSize: '11px',
-        fontWeight: '600',
-        fontVariantNumeric: 'tabular-nums',
-        padding: '0 8px',
-        borderRadius: '999px',
-        whiteSpace: 'nowrap',
-        boxSizing: 'border-box',
-    };
-
     if (errors === 0 && (!warnings || warnings === 0)) {
         return React.createElement(
-            'span',
-            {
-                title: 'No validation errors or warnings',
-                style: Object.assign({}, basePillStyle, {
-                    backgroundColor: 'rgba(56, 217, 169, 0.14)',
-                    border: '1px solid rgba(56, 217, 169, 0.50)',
-                    color: '#63e6be',
-                })
-            },
-            '✓ Valid'
+            'div',
+            { className: 'portal-val-cell' },
+            React.createElement(
+                'span',
+                {
+                    className: 'portal-val-pill',
+                    title: 'No validation errors or warnings',
+                    style: {
+                        backgroundColor: 'rgba(56, 217, 169, 0.14)',
+                        border: '1px solid rgba(56, 217, 169, 0.50)',
+                        color: '#63e6be',
+                    }
+                },
+                '✓ Valid'
+            )
         );
     }
 
@@ -485,56 +537,47 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
 
     if (errors > 0) {
         var fullErr = errors + (errors === 1 ? ' error' : ' errors');
-        var shortErr = errors + ' err';
         tooltipParts.push(fullErr);
         badges.push(
             React.createElement(
                 'span',
                 {
                     key: 'err',
-                    style: Object.assign({}, basePillStyle, {
+                    className: 'portal-val-pill',
+                    style: {
                         backgroundColor: 'rgba(247, 111, 111, 0.16)',
                         border: '1px solid rgba(247, 111, 111, 0.55)',
                         color: '#ff8787',
-                    })
+                    }
                 },
-                isCompact ? shortErr : fullErr
+                fullErr
             )
         );
     }
 
     if (warnings > 0) {
         var fullWarn = warnings + (warnings === 1 ? ' warning' : ' warnings');
-        var shortWarn = warnings + ' warn';
         tooltipParts.push(fullWarn);
         badges.push(
             React.createElement(
                 'span',
                 {
                     key: 'warn',
-                    style: Object.assign({}, basePillStyle, {
+                    className: 'portal-val-pill',
+                    style: {
                         backgroundColor: 'rgba(247, 180, 79, 0.14)',
                         border: '1px solid rgba(247, 180, 79, 0.50)',
                         color: '#ffc078',
-                    })
+                    }
                 },
-                isCompact ? shortWarn : fullWarn
+                fullWarn
             )
         );
     }
 
     return React.createElement(
         'div',
-        {
-            title: tooltipParts.join(', '),
-            style: {
-                display: 'inline-flex',
-                flexWrap: 'nowrap',
-                alignItems: 'center',
-                gap: '5px',
-                lineHeight: '1',
-            }
-        },
-        badges
+        { className: 'portal-val-cell', title: tooltipParts.join(', ') },
+        React.createElement('div', { className: 'portal-val-badges' }, badges)
     );
 };

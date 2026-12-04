@@ -265,6 +265,14 @@ class PortalEngine:
         """
         return []
 
+    def preview_var_colors(self, filepath: str) -> dict[str, str]:
+        """
+        Optional mapping of variable name -> CSS/hex color used to style
+        preview plot traces for `filepath`. Return an empty dict to use
+        Plotly's default colorway.
+        """
+        return {}
+
     # -------------------------------------------------------------------------
     # 5. Callbacks.
     # 

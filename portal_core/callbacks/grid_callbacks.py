@@ -271,6 +271,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             Output("files", "options", allow_duplicate=True),
             Output("files", "value", allow_duplicate=True),
             Output("preview-card", "style", allow_duplicate=True),
+            Output("preview-plots", "children", allow_duplicate=True),
         ],
         [
             Input("file-click-store", "data"),
@@ -284,14 +285,12 @@ def register_grid_callbacks(app, sha256sum_func, portal):
     def handel_data_file_click(in_file_clicked, state_user, state_row_data):
         log.debug('[handel_data_file_click] entering callback')
         if not in_file_clicked:
-            return [no_update] * 4
-        
+            return [no_update] * 5
+
         filename = in_file_clicked.get("filename")
         db_id = in_file_clicked.get("db_id")
-        
+
         log.debug(f'filename={filename}, db_id={db_id}')
-        dashboard_user = json.loads(state_user)
-        notifications = []
         submission_id = db_id
 
         file_value = None
@@ -303,16 +302,17 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 file_options.append({"label": file, "value": file_path})
                 if filename == file:
                     file_value = file_path
-            if not file_value:       
+            if not file_value:
                 file_value = file_options[0]["value"]
-            
+
             return [
-                HIDDEN_BLOCK,  # past-submissions style
-                file_options,            # files options
-                file_value,              # files value
-                VISIBLE_BLOCK, # preview-card style
+                HIDDEN_BLOCK,   # past-submissions style
+                file_options,   # files options
+                file_value,     # files value
+                VISIBLE_BLOCK,  # preview-card style
+                [],             # clear stale preview-plots immediately
             ]
-        return [no_update] * 4
+        return [no_update] * 5
 
 
 

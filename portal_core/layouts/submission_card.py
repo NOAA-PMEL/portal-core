@@ -202,7 +202,7 @@ def create_submission_card():
                     "cellRenderer": "SuppFileListRenderer",
                     "autoHeight": True,
                     "flex": 1,
-                    "minWidth": 115,
+                    "minWidth": 124,
                     "maxWidth": 195,
                     "filter": True,
                     "cellStyle": {
@@ -218,14 +218,14 @@ def create_submission_card():
         column_defs.append(
             {
                 "colId": "validation",
-                "field": "error_count",
                 "headerName": "Validation",
-                "valueGetter": "params.data.error_count == null ? -1 : params.data.error_count",
+                "valueGetter": {
+                    "function": "params.data.error_count == null ? -1 : (params.data.error_count * 100000) + (params.data.warning_count || 0)"
+                },
                 "cellRenderer": "ValidationRenderer",
-                "autoHeight": True,
-                "width": 185,
-                "minWidth": 170,
-                "maxWidth": 215,
+                "width": 215,
+                "minWidth": 115,
+                "maxWidth": 245,
                 "filter": False,
                 "cellStyle": {
                     "display": "flex",
