@@ -1,82 +1,221 @@
 """
-Callbacks related to user authentication and initalization
+Callbacks related to user authentication and session initialization.
 """
-from dash import Input, Output
-from sqlalchemy.orm import Session
 import json
+from dash import Input, Output, State, ctx, exceptions, html
+from flask_login import login_user, logout_user
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from portal_core.constants import (
-    postgres_engine,
-    redis_instance,
+    HIDDEN_BLOCK,
+    VISIBLE_BLOCK,
     metadata_url,
-    VISIBLE_BLOCK
+    postgres_engine,
 )
 from portal_core.models.metadata import DashboardUser
-from portal_core.utils import (
-    lookup_use_by_email,
-    get_submissions_with_file_lists
+from portal_core.utils import get_submissions_with_file_lists
+from portal_core.utils.auth_utils import (
+    AuthenticationError,
+    get_or_create_current_user,
 )
+
+_AUTH_MODAL_VISIBLE = {
+    "position": "fixed",
+    "inset": 0,
+    "backgroundColor": "rgba(0, 0, 0, 0.78)",
+    "zIndex": 2000,
+    "display": "flex",
+    "alignItems": "center",
+    "justifyContent": "center",
+}
+_AUTH_MODAL_HIDDEN = {**_AUTH_MODAL_VISIBLE, "display": "none"}
+
+_ERROR_BANNER_VISIBLE = {
+    "display": "block",
+    "backgroundColor": "rgba(255, 107, 107, 0.12)",
+    "border": "1px solid rgba(255, 107, 107, 0.35)",
+    "color": "#ff6b6b",
+    "borderRadius": "4px",
+    "padding": "8px 12px",
+    "fontSize": "12px",
+    "marginBottom": "12px",
+}
+
+
+def _unauthenticated_response(error_message: str = ""):
+    return [
+        None,
+        "You are not logged in...",
+        [],
+        HIDDEN_BLOCK,
+        _AUTH_MODAL_VISIBLE,
+        HIDDEN_BLOCK,
+        error_message,
+        _ERROR_BANNER_VISIBLE if error_message else HIDDEN_BLOCK,
+    ]
+
+
+def _format_welcome_children(user: DashboardUser):
+    if getattr(user, "display_name", None):
+        return [
+            html.Div("You are currently logged in as", style={"opacity": "0.8"}),
+            html.Div(user.display_name, style={"opacity": "0.9"}),
+            html.Div(
+                user.email,
+                style={"fontWeight": "600", "color": "#ffffff", "marginTop": "1px"},
+            ),
+        ]
+    return [
+        html.Div("You are currently", style={"opacity": "0.8"}),
+        html.Div("logged in as", style={"opacity": "0.8"}),
+        html.Div(
+            user.email,
+            style={"fontWeight": "600", "color": "#ffffff", "marginTop": "1px"},
+        ),
+    ]
+
+
+def _build_authenticated_response(user: DashboardUser):
+    simple_user = {"id": user.id, "email": user.email}
+    df_submissions = get_submissions_with_file_lists(simple_user["id"], metadata_url)
+    df_submissions = df_submissions.sort_values(by="date_created", ascending=False)
+    submissions_style = VISIBLE_BLOCK if not df_submissions.empty else HIDDEN_BLOCK
+    return [
+        json.dumps(simple_user),
+        _format_welcome_children(user),
+        df_submissions.to_dict("records"),
+        submissions_style,
+        _AUTH_MODAL_HIDDEN,
+        VISIBLE_BLOCK,
+        "",
+        HIDDEN_BLOCK,
+    ]
+
 
 def register_user_callbacks(app):
     """Register user-related callbacks."""
 
     @app.callback(
-    [
-        Output("dashboard-user", "data"),
-        Output("user-welcome", "children"),
-        Output("submissions", "rowData", allow_duplicate=True),
-        Output("past-submissions", "style", allow_duplicate=True)
-    ],
-    [
-        Input("header", "children"),
-    ],
-    prevent_initial_call="initial_duplicate",
+        [
+            Output("auth-mode-store", "data"),
+            Output("auth-modal-subtitle", "children"),
+            Output("auth-name-wrapper", "style"),
+            Output("auth-submit-btn", "children"),
+            Output("auth-toggle-mode-btn", "children"),
+        ],
+        Input("auth-toggle-mode-btn", "n_clicks"),
+        State("auth-mode-store", "data"),
+        prevent_initial_call=True,
     )
-    def get_and_store_username(dontcare):
-        """
-        Initialize user session when app loads.
-        Gets user email and stores user info in Redis
-        """
-        # This callback runs once at the beginning
-        # DEBUG -- This is basic auth BS. We would never do this for a "real" application
-        # username = request.authorization["username"]
-
-        # Or using enterprise auth
-        # email = auth.get_username()
-
-        email = "roland.schweitzer@noaa.gov"
-
-        # jsonify is huge overkill. It makes a response type from which you must extract the data,
-        # but it does the serilization to json completely, correctly and automatically.
-        dashboard_user = lookup_use_by_email(email)
-
-        if dashboard_user is None:
-            try:
-                with Session(postgres_engine) as session:
-                    dashboard_user = DashboardUser(email=email)
-                    session.add(dashboard_user)
-                    session.commit()
-                    session.refresh(dashboard_user)
-            except Exception:
-                # If another process created the user simultaneously, 
-                # the database will reject our insert. We just fetch the winner.
-                dashboard_user = lookup_use_by_email(email)
-
-        simple_user = {"id": dashboard_user.id, "email": dashboard_user.email}
-        
-        redis_i = redis_instance
-        redis_i.hset("cache", "dashboard_user", json.dumps(simple_user))
-
-        # Get user's submission and set visibility
-        df_submissions = get_submissions_with_file_lists(
-            simple_user["id"], metadata_url
+    def toggle_auth_mode(n_clicks, current_mode):
+        if not n_clicks:
+            raise exceptions.PreventUpdate
+        if current_mode == "login":
+            return (
+                "register",
+                "Create a portal account to upload and submit datasets.",
+                {"display": "block", "marginBottom": "12px"},
+                "Create Account",
+                "Already have an account? Sign in",
+            )
+        return (
+            "login",
+            "Sign in to manage and submit your datasets.",
+            {"display": "none", "marginBottom": "12px"},
+            "Sign In",
+            "Need an account? Create one",
         )
-        df_submissions = df_submissions.sort_values(by="date_created", ascending=False) # sort newest submission first
 
-        # Show the card if there are submissions, hide if empty
-        submissions_style = VISIBLE_BLOCK if not df_submissions.empty else {"display": "none"}
+    @app.callback(
+        [
+            Output("dashboard-user", "data"),
+            Output("user-welcome", "children"),
+            Output("submissions", "rowData", allow_duplicate=True),
+            Output("past-submissions", "style", allow_duplicate=True),
+            Output("auth-modal-overlay", "style"),
+            Output("logout-container", "style"),
+            Output("auth-error-banner", "children"),
+            Output("auth-error-banner", "style"),
+        ],
+        [
+            Input("header", "children"),
+            Input("logout-button", "n_clicks"),
+            Input("auth-submit-btn", "n_clicks"),
+            Input("auth-email-input", "n_submit"),
+            Input("auth-password-input", "n_submit"),
+        ],
+        [
+            State("auth-mode-store", "data"),
+            State("auth-display-name-input", "value"),
+            State("auth-email-input", "value"),
+            State("auth-password-input", "value"),
+        ],
+        prevent_initial_call="initial_duplicate",
+    )
+    def handle_auth_and_session(
+        _header,
+        logout_clicks,
+        _submit_clicks,
+        _email_submit,
+        _pw_submit,
+        auth_mode,
+        display_name,
+        email_input,
+        password_input,
+    ):
+        triggered = ctx.triggered_id
 
-        return [json.dumps(simple_user), 
-        "You are currently logged in as " + str(email),
-        df_submissions.to_dict("records"),
-        submissions_style]
+        if triggered == "logout-button" and logout_clicks:
+            logout_user()
+            return _unauthenticated_response()
+
+        if triggered in {"auth-submit-btn", "auth-email-input", "auth-password-input"}:
+            email = (email_input or "").strip().lower()
+            password = password_input or ""
+
+            if not email or "@" not in email or len(password) < 8:
+                return _unauthenticated_response(
+                    "Enter a valid email address and a password of at least 8 characters."
+                )
+
+            with Session(postgres_engine) as session:
+                user = session.scalars(
+                    select(DashboardUser).where(func.lower(DashboardUser.email) == email)
+                ).first()
+
+                if auth_mode == "register":
+                    if user is not None:
+                        return _unauthenticated_response(
+                            "An account with this email already exists. Please sign in instead."
+                        )
+                    user = DashboardUser(
+                        email=email,
+                        display_name=(display_name or "").strip() or None,
+                        auth_provider="local",
+                        password_hash=generate_password_hash(password),
+                    )
+                    session.add(user)
+                    session.commit()
+                    session.refresh(user)
+                else:
+                    if (
+                        user is None
+                        or not user.password_hash
+                        or not check_password_hash(user.password_hash, password)
+                    ):
+                        return _unauthenticated_response(
+                            "Invalid email or password (or this account uses Google/GitHub sign-in)."
+                        )
+
+                login_user(user, remember=True)
+                return _build_authenticated_response(user)
+
+        # Initial page load: check existing Flask-Login session
+        try:
+            with Session(postgres_engine) as session:
+                user = get_or_create_current_user(session)
+                return _build_authenticated_response(user)
+        except AuthenticationError:
+            return _unauthenticated_response()

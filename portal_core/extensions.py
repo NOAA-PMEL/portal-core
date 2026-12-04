@@ -12,7 +12,7 @@ from portal_core.constants import postgres_engine
 from portal_core.models import db, MetadataRole
 from portal_core.utils.logger import app_logger as log
 from portal_core.db_setup import init_db
-
+from portal_core.auth import init_auth
 
 # CSRF Protection
 csrf_protect = CSRFProtect()
@@ -34,6 +34,8 @@ def init_extensions(server, portal):
     # Create all tables
     with server.app_context():
         init_db(portal)
+
+    init_auth(server)
 
   
     # Load metadata_roles()

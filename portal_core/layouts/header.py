@@ -3,27 +3,65 @@ from dash import html
 from portal_core.config_loader import get_config
 from portal_core.utils import portal_asset_url
 
+
 def create_header(app):
-    """Create the application header with logo and user info."""
+    """Create the application header with logo, centered title, and user info."""
     return ddk.Header(
-            id="header",
-            children=[
-                ddk.Logo(
-                    portal_asset_url(
-                        get_config().HEADER_LOGO
+        id="header",
+        children=[
+            ddk.Logo(
+                portal_asset_url(get_config().HEADER_LOGO),
+                style={"padding": 15},
+            ),
+            ddk.Title(
+                get_config().PAGE_TITLE,
+                style={
+                    "position": "absolute",
+                    "left": "50%",
+                    "transform": "translateX(-50%)",
+                    "width": "max-content",
+                    "maxWidth": "none",
+                    "overflow": "visible",
+                    "whiteSpace": "nowrap",
+                    "margin": 0,
+                    "padding": 0,
+                },
+            ),
+            html.Div(
+                style={
+                    "position": "absolute",
+                    "right": "24px",
+                    "top": "50%",
+                    "transform": "translateY(-50%)",
+                    "display": "flex",
+                    "alignItems": "center",
+                    "gap": "16px",
+                },
+                children=[
+                    html.Div(
+                        id="user-welcome",
+                        children="You are not logged in...",
+                        style={
+                            "textAlign": "right",
+                            "fontSize": "12px",
+                            "lineHeight": "1.35",
+                            "color": "#d0d7de",
+                        },
                     ),
-                    style={"padding": 15},
-                ),
-                ddk.Title(get_config().PAGE_TITLE),
-                html.Div(id="user-welcome", children="You are not logged in..."),
-                html.Div(
-                    # auth.create_logout_button(),
-                    html.Button(
-                        "LOGOUT",
-                        style={"margin-right": "30px", "float": "right"},
-                    )
-                ),
-            ],
-            style={"height": "140px"},
-            border_width="3",
-        )
+                    html.Div(
+                        id="logout-container",
+                        style={"display": "none"},
+                        children=[
+                            html.Button(
+                                "LOGOUT",
+                                id="logout-button",
+                                n_clicks=0,
+                            )
+                        ],
+                    ),
+                ],
+            ),
+        ],
+        style={"height": "140px", "position": "relative"},
+        border_width="3",
+    )
