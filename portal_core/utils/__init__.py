@@ -31,7 +31,6 @@ from portal_core.utils.auth_utils import (
     get_or_create_current_user,
     is_user_admin,
     require_submission_access,
-    resolve_current_user_identifier,
 )
 
 __all__ = [
@@ -66,5 +65,4 @@ __all__ = [
     "get_or_create_current_user",
     "is_user_admin",
     "require_submission_access",
-    "resolve_current_user_identifier",
 ]
