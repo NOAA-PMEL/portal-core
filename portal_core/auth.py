@@ -184,4 +184,34 @@ def init_auth(server: flask.Flask) -> None:
             if not email:
                 emails_resp = client.get("user/emails", token=token).json()
                 primary = next(
-                    (e["email"] for e in emails_resp if e.get("
+                    (e["email"] for e in emails_resp if e.get("primary") and e.get("verified")),
+                    None,
+                )
+                verified = next((e["email"] for e in emails_resp if e.get("verified")), None)
+                email = primary or verified
+        else:
+            userinfo = token.get("userinfo") or client.userinfo(token=token)
+            email = userinfo.get("email")
+            provider_sub = userinfo.get("sub")
+            display_name = userinfo.get("name") or userinfo.get("preferred_username")
+
+        if not email:
+            log.error("OAuth login for provider=%s succeeded but returned no verified email.", provider)
+            app_root = flask.request.url.split("/auth/")[0] + "/"
+            return flask.redirect(f"{app_root}?auth_error=missing_email")
+
+        user = _upsert_oauth_user(
+            provider=provider,
+            email=email,
+            provider_sub=provider_sub,
+            display_name=display_name,
+        )
+        login_user(user, remember=True)
+        app_root = flask.request.url.split("/auth/")[0] + "/"
+        return flask.redirect(app_root)
+
+    @server.route(f"{routes_prefix}auth/logout")
+    def auth_logout():
+        logout_user()
+        app_root = flask.request.url.split("/auth/")[0] + "/"
+        return flask.redirect(app_root)
