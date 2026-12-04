@@ -347,7 +347,21 @@ dagcomponentfuncs.DataFileListRenderer = function (props) {
 // ===================================================================
 dagcomponentfuncs.SuppFileListRenderer = function (props) {
     if (!props.value || props.value.length === 0) {
-        return React.createElement('span', {style: {color: '#aaa', fontStyle: 'italic', fontSize: '0.9em'}}, 'No supplemental files');
+        return React.createElement(
+            'span',
+            {
+                style: {
+                    color: '#aaa',
+                    fontStyle: 'italic',
+                    fontSize: '0.88em',
+                    lineHeight: '1.25',
+                    whiteSpace: 'normal',
+                    display: 'inline-block',
+                    maxWidth: '100%',
+                }
+            },
+            'No supplemental files'
+        );
     }
     var fileItems = props.value.map(function(filename) {
         function onFileClick(e) {

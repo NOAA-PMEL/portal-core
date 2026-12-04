@@ -202,7 +202,7 @@ def create_submission_card():
                     "cellRenderer": "SuppFileListRenderer",
                     "autoHeight": True,
                     "flex": 1,
-                    "minWidth": 115,
+                    "minWidth": 124,
                     "maxWidth": 195,
                     "filter": True,
                     "cellStyle": {
