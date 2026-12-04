@@ -14,17 +14,36 @@ def create_header(app):
                 style={"padding": 15},
             ),
             ddk.Title(get_config().PAGE_TITLE),
-            html.Div(id="user-welcome", children="You are not logged in..."),
             html.Div(
-                id="logout-container",
-                style={"display": "none"},
+                style={
+                    "marginLeft": "auto",
+                    "display": "flex",
+                    "alignItems": "center",
+                    "gap": "16px",
+                    "marginRight": "24px",
+                },
                 children=[
-                    html.Button(
-                        "LOGOUT",
-                        id="logout-button",
-                        n_clicks=0,
-                        style={"marginRight": "30px", "float": "right"},
-                    )
+                    html.Div(
+                        id="user-welcome",
+                        children="You are not logged in...",
+                        style={
+                            "textAlign": "right",
+                            "fontSize": "12px",
+                            "lineHeight": "1.35",
+                            "color": "#d0d7de",
+                        },
+                    ),
+                    html.Div(
+                        id="logout-container",
+                        style={"display": "none"},
+                        children=[
+                            html.Button(
+                                "LOGOUT",
+                                id="logout-button",
+                                n_clicks=0,
+                            )
+                        ],
+                    ),
                 ],
             ),
         ],

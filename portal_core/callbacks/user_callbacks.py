@@ -2,7 +2,7 @@
 Callbacks related to user authentication and session initialization.
 """
 import json
-from dash import Input, Output, State, ctx, exceptions
+from dash import Input, Output, State, ctx, exceptions, html
 from flask_login import login_user, logout_user
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -57,6 +57,26 @@ def _unauthenticated_response(error_message: str = ""):
     ]
 
 
+def _format_welcome_children(user: DashboardUser):
+    if getattr(user, "display_name", None):
+        return [
+            html.Div("You are currently logged in as", style={"opacity": "0.8"}),
+            html.Div(user.display_name, style={"opacity": "0.9"}),
+            html.Div(
+                user.email,
+                style={"fontWeight": "600", "color": "#ffffff", "marginTop": "1px"},
+            ),
+        ]
+    return [
+        html.Div("You are currently", style={"opacity": "0.8"}),
+        html.Div("logged in as", style={"opacity": "0.8"}),
+        html.Div(
+            user.email,
+            style={"fontWeight": "600", "color": "#ffffff", "marginTop": "1px"},
+        ),
+    ]
+
+
 def _build_authenticated_response(user: DashboardUser):
     simple_user = {"id": user.id, "email": user.email}
     df_submissions = get_submissions_with_file_lists(simple_user["id"], metadata_url)
@@ -64,7 +84,7 @@ def _build_authenticated_response(user: DashboardUser):
     submissions_style = VISIBLE_BLOCK if not df_submissions.empty else HIDDEN_BLOCK
     return [
         json.dumps(simple_user),
-        f"You are currently logged in as {simple_user['email']}",
+        _format_welcome_children(user),
         df_submissions.to_dict("records"),
         submissions_style,
         _AUTH_MODAL_HIDDEN,
