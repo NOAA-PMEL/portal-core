@@ -17,22 +17,26 @@ from portal_core.utils import (
 def register_preview_callbacks(app):
     """Register preview-related callbacks."""
     @app.callback(
-    [
-        Output("preview-card", "style", allow_duplicate=True),
-        Output("past-submissions", "style", allow_duplicate=True),
-    ],
-    [
-        Input("done-preview", "n_clicks"),
-    ],
-    prevent_initial_call=True
+        [
+            Output("preview-card", "style", allow_duplicate=True),
+            Output("past-submissions", "style", allow_duplicate=True),
+            Output("preview-plots", "children", allow_duplicate=True),
+            Output("files", "value", allow_duplicate=True),
+            Output("files", "options", allow_duplicate=True),
+            Output("file-click-store", "data", allow_duplicate=True),
+        ],
+        [
+            Input("done-preview", "n_clicks"),
+        ],
+        prevent_initial_call=True
     )
     def toggle_preivew(click):
-        """Hide preview card and show submissions when done previewing."""
-        return [HIDDEN_BLOCK, VISIBLE_BLOCK]
+        """Hide preview card, reset preview state, and show submissions when done."""
+        return [HIDDEN_BLOCK, VISIBLE_BLOCK, [], None, [], None]
 
     @app.callback(
         [
-            Output("preview-plots", "children"), 
+            Output("preview-plots", "children", allow_duplicate=True),
             Output("preview-loader", "children")
         ],
         [
@@ -40,7 +44,7 @@ def register_preview_callbacks(app):
         ],
         prevent_initial_call=True,
         background=True,
-        )
+    )
     def preview_plot(filename):
         """Generate preview plots for selected file"""
         log.debug(f'[preview_plot] Entering preview call back with {filename}')
@@ -50,4 +54,4 @@ def register_preview_callbacks(app):
             return [cards, "done"]
         else:
             log.debug('[preview_plot] Preview plot had an empty file name.')
-            return [ddk.Card(), "done"]
+            return [[], "done"]

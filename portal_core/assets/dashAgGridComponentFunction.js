@@ -288,7 +288,7 @@ dagcomponentfuncs.DataFileListRenderer = function (props) {
         function onFileClick(e) {
             e.stopPropagation();
             window.dash_clientside.set_props("file-click-store", {
-                data: { filename: filename, db_id: props.node.id, colId: props.column.colId }
+                data: { filename: filename, db_id: props.node.id, colId: props.column.colId, ts: Date.now() }
             });
         }
 
