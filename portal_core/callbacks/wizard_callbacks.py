@@ -326,4 +326,57 @@ def register_wizard_callbacks(app):
             Output("wizard-overlay", "style", allow_duplicate=True),
             Output("current-step", "data", allow_duplicate=True),
             Output("submissions", "rowData", allow_duplicate=True),
-            Output("past-submissions",
+            Output("past-submissions", "style", allow_duplicate=True),
+            Output("current-submission", "data", allow_duplicate=True),
+            Output("notifications", "children", allow_duplicate=True),
+        ],
+        Input("btn-start-submission", "n_clicks"),
+        [
+            State("current-submission", "data"),
+            State("dashboard-user", "data"),
+            State("new-submission-ids", "data"),
+        ],
+        prevent_initial_call=True,
+    )
+    def start_submission(n_clicks, current_submission, dashboard_user, new_ids):
+        if n_clicks is None:
+            return [no_update] * 7
+
+        try:
+            with Session(postgres_engine) as session:
+                user = get_or_create_current_user(session)
+                user_id = user.id
+        except AuthenticationError:
+            raise exceptions.PreventUpdate
+
+        df_submissions = get_submissions_with_file_lists(user_id, metadata_url)
+        df_submissions = df_submissions.sort_values(
+            by="date_created", ascending=False
+        )
+        if not df_submissions.empty:
+            df_submissions["is_new"] = df_submissions["id"].astype(str).isin(
+                [str(i) for i in (new_ids or [])]
+            )
+
+        success_notification = html.Div(
+            "✅ Submission successfully updated.",
+            style={
+                "backgroundColor": "rgba(56, 217, 169, 0.1)",
+                "border": "1px solid rgba(56, 217, 169, 0.3)",
+                "borderRadius": "4px",
+                "color": "#38d9a9",
+                "padding": "10px 14px",
+                "fontSize": "13px",
+                "marginBottom": "10px",
+            },
+        )
+
+        return [
+            _PANEL_CLOSED,
+            _OVERLAY_HIDDEN,
+            0,
+            df_submissions.to_dict("records"),
+            VISIBLE_BLOCK,
+            None,
+            success_notification,
+        ]
