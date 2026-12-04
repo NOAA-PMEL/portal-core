@@ -443,23 +443,18 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
         );
     }
 
-    var colWidth = (props.column && props.column.getActualWidth)
-        ? props.column.getActualWidth()
-        : 190;
-    var isCompact = colWidth < 175;
-
     var basePillStyle = {
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        height: '17px',
-        minHeight: '17px',
-        maxHeight: '17px',
+        height: '18px',
+        minHeight: '18px',
+        maxHeight: '18px',
         lineHeight: '1',
-        fontSize: '10.5px',
+        fontSize: '11px',
         fontWeight: '600',
         fontVariantNumeric: 'tabular-nums',
-        padding: '0 7px',
+        padding: '0 8px',
         borderRadius: '999px',
         whiteSpace: 'nowrap',
         boxSizing: 'border-box',
@@ -485,7 +480,6 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
 
     if (errors > 0) {
         var fullErr = errors + (errors === 1 ? ' error' : ' errors');
-        var shortErr = errors + ' err';
         tooltipParts.push(fullErr);
         badges.push(
             React.createElement(
@@ -498,14 +492,13 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
                         color: '#ff8787',
                     })
                 },
-                isCompact ? shortErr : fullErr
+                fullErr
             )
         );
     }
 
     if (warnings > 0) {
         var fullWarn = warnings + (warnings === 1 ? ' warning' : ' warnings');
-        var shortWarn = warnings + ' warn';
         tooltipParts.push(fullWarn);
         badges.push(
             React.createElement(
@@ -518,7 +511,7 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
                         color: '#ffc078',
                     })
                 },
-                isCompact ? shortWarn : fullWarn
+                fullWarn
             )
         );
     }
