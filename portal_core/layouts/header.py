@@ -19,8 +19,12 @@ def create_header(app):
                     "position": "absolute",
                     "left": "50%",
                     "transform": "translateX(-50%)",
-                    "margin": 0,
+                    "width": "max-content",
+                    "maxWidth": "none",
+                    "overflow": "visible",
                     "whiteSpace": "nowrap",
+                    "margin": 0,
+                    "padding": 0,
                 },
             ),
             html.Div(
