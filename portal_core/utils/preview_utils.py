@@ -13,7 +13,11 @@ import numpy as np
 from portal_core.utils.logger import app_logger as log
 import logging
 
-def make_preview(file):
+def make_preview(file, var_colors=None):
+
+    var_colors = var_colors or {}
+    previous_level = log.getEffectiveLevel()
+    log.setLevel(logging.ERROR)
 
     previous_level = log.getEffectiveLevel()
     log.setLevel(logging.ERROR)
@@ -159,13 +163,17 @@ def make_preview(file):
                         hover_cols = [time_name] + extra_dims + [var]
                         hover_text = var_df.apply(lambda r: expression(r, hover_cols), axis=1) if not var_df.empty else []
 
-                        plot = go.Scattergl(
+                        trace_kwargs = dict(
                             x=var_df[time_name] if time_name in var_df.columns else [],
                             y=var_df[var],
                             mode='markers',
                             text=hover_text,
                             hoverinfo='text',
                         )
+                        if var in var_colors:
+                            trace_kwargs['marker'] = dict(color=var_colors[var])
+
+                        plot = go.Scattergl(**trace_kwargs)
                         figure.add_trace(plot, row=row, col=column)
                         column += 1
                         if column == 4:

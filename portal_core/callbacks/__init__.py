@@ -23,6 +23,6 @@ def register_callbacks(app, save_file, archive_file, sha256sum, portal):
     register_wizard_callbacks(app)
     register_file_callbacks(app, save_file, archive_file)
     register_grid_callbacks(app, sha256sum, portal)
-    register_preview_callbacks(app)
+    register_preview_callbacks(app, portal=portal)
     register_metadata_modal_callbacks(app)
    

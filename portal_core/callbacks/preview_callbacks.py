@@ -14,7 +14,7 @@ from portal_core.utils import (
 )
 
 
-def register_preview_callbacks(app):
+def register_preview_callbacks(app, portal=None):
     """Register preview-related callbacks."""
     @app.callback(
         [
@@ -50,7 +50,8 @@ def register_preview_callbacks(app):
         log.debug(f'[preview_plot] Entering preview call back with {filename}')
         if filename is not None and len(filename) > 0:
             log.debug(f'Calling preview with {filename}')
-            cards = make_preview(filename)
+            var_colors = portal.preview_var_colors(filename) if portal is not None else {}
+            cards = make_preview(filename, var_colors=var_colors)
             return [cards, "done"]
         else:
             log.debug('[preview_plot] Preview plot had an empty file name.')
