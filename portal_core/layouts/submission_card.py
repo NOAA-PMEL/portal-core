@@ -218,9 +218,10 @@ def create_submission_card():
         column_defs.append(
             {
                 "colId": "validation",
-                "field": "error_count",
                 "headerName": "Validation",
-                "valueGetter": "params.data.error_count == null ? -1 : (params.data.error_count * 100000) + (params.data.warning_count || 0)",
+                "valueGetter": {
+                    "function": "params.data.error_count == null ? -1 : (params.data.error_count * 100000) + (params.data.warning_count || 0)"
+                },
                 "cellRenderer": "ValidationRenderer",
                 "width": 215,
                 "minWidth": 115,
