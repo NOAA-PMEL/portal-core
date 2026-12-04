@@ -3,6 +3,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import Boolean, DateTime, String, ARRAY, ForeignKey, UniqueConstraint, func, Integer
 from pydantic import BaseModel, ConfigDict
 from portal_core.models.base import Base
+from flask_login import UserMixin
 from sqlalchemy import Enum
 import enum
 from datetime import datetime
@@ -93,18 +94,47 @@ from datetime import datetime
 #     pass
 
 
-class DashboardUser(Base):
+class SubmissionStatus(str, enum.Enum):
+    DRAFT = "draft"
+    VALIDATED = "validated"
+    SUBMITTING = "submitting"
+    SUBMITTED = "submitted"
+    FAILED = "failed"
+
+    @property
+    def label(self) -> str:
+        return {
+            "draft": "Draft",
+            "validated": "Validated",
+            "submitting": "Submitting",
+            "submitted": "Submitted",
+            "failed": "Failed",
+        }[self.value]
+
+
+class DashboardUser(UserMixin, Base):
     __tablename__ = "dashboard_user"
     id: Mapped[int] = mapped_column(primary_key=True)
-    # could add if desired...  uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), default=uuid.uuid4)
     active: Mapped[Optional[Boolean]] = mapped_column(Boolean, default=True)
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     email: Mapped[String] = mapped_column(String, unique=True)
+    display_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    auth_provider: Mapped[str] = mapped_column(
+        String(32), default="local", server_default="local"
+    )
+    provider_sub: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+
     submissions: Mapped[List["Submission"]] = relationship(
         "Submission", back_populates="dashboard_user"
     )
     people = relationship(
         "Person", secondary="dashboard_user_people", back_populates="dashboard_user"
     )
+
+    @property
+    def is_active(self) -> bool:
+        return True if self.active is None else bool(self.active)
 
 
 class DashboardUserPeople(Base):
@@ -154,6 +184,9 @@ class Submission(Base):
     dashboard_user_id: Mapped[int] = mapped_column(ForeignKey("dashboard_user.id"))
     dashboard_user: Mapped["DashboardUser"] = relationship(
         "DashboardUser", back_populates="submissions"
+    )
+    status: Mapped[str] = mapped_column(
+        String(20), default=SubmissionStatus.DRAFT.value, server_default="draft"
     )
 
 

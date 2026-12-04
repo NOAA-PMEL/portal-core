@@ -6,6 +6,7 @@ from portal_core.layouts.submission_card import create_submission_card
 from portal_core.layouts.footer import create_footer
 from portal_core.layouts.wizard_layout import create_wizard_layout
 from portal_core.layouts.header import create_header
+from portal_core.layouts.auth_modal import create_auth_modal
 
 def get_layout(app, portal):
     """Construct and return the main application layout."""
@@ -18,6 +19,7 @@ def get_layout(app, portal):
             dcc.Store(id="edit-click-store"),
             dcc.Store(id="archive-click-store"),
             dcc.Store(id="metadata-store", data={}),
+            create_auth_modal(),
             *portal.app_stores(),
             # Header
             create_header(app),

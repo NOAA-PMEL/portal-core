@@ -16,8 +16,11 @@ dependencies = [
     "dash-design-kit",
     "dash-enterprise-auth",
     "flask",
+    "flask-login",
     "flask-sqlalchemy",
     "flask-wtf",
+    "authlib",
+    "requests",
 
     # Data layer
     "sqlalchemy",

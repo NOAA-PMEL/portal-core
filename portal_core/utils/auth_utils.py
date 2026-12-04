@@ -5,6 +5,7 @@ import os
 from typing import Optional
 
 import flask
+from flask_login import current_user
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -37,31 +38,6 @@ def _admin_emails() -> set[str]:
     return {e.strip().lower() for e in raw.split(",") if e.strip()}
 
 
-def resolve_current_user_identifier() -> str:
-    """
-    Resolve the logged-in user's normalized email/identifier from the server
-    request context (never from client-side dcc.Store).
-    """
-    if flask.has_request_context() and auth is not None:
-        user_data = auth.get_user_data() or {}
-        identifier = (
-            user_data.get("email")
-            or user_data.get("preferred_username")
-            or user_data.get("username")
-            or auth.get_username()
-        )
-        if identifier:
-            return str(identifier).strip().lower()
-
-    # Fallback ONLY in Dash Workspace when running outside an authenticated browser request
-    if os.environ.get("DASH_ENTERPRISE_ENV") == "WORKSPACE":
-        dev_email = os.environ.get("DEV_USER_EMAIL", "").strip().lower()
-        if dev_email:
-            return dev_email
-
-    raise AuthenticationError("Unable to determine authenticated user from request context.")
-
-
 def is_user_admin(user: DashboardUser) -> bool:
     """Return True if the user has explicit DB admin flag or is listed in PORTAL_ADMIN_EMAILS."""
     return bool(getattr(user, "is_admin", False)) or (
@@ -74,28 +50,56 @@ def get_or_create_current_user(
     email_override: Optional[str] = None,
 ) -> DashboardUser:
     """
-    Look up or provision the DashboardUser row for the current authenticated user.
-    `email_override` is intended strictly for unit tests or trusted background workers.
+    Resolve the authenticated DashboardUser bound to `session`.
+    - If `email_override` is passed (unit tests / trusted workers), looks up or provisions by email.
+    - Otherwise checks Flask-Login `current_user` first, then optional DE SSO / Workspace dev fallback.
     """
-    email = (email_override or resolve_current_user_identifier()).strip().lower()
+    if email_override:
+        email = email_override.strip().lower()
+        stmt = select(DashboardUser).where(func.lower(DashboardUser.email) == email)
+        user = session.scalars(stmt).first()
+        if user is None:
+            try:
+                user = DashboardUser(email=email, auth_provider="local")
+                session.add(user)
+                session.commit()
+                session.refresh(user)
+            except IntegrityError:
+                session.rollback()
+                user = session.scalars(stmt).first()
+        if user is None:
+            raise AuthenticationError(f"Failed to provision DashboardUser for {email}")
+        return user
 
-    stmt = select(DashboardUser).where(func.lower(DashboardUser.email) == email)
-    user = session.scalars(stmt).first()
+    # 1. Primary path: Flask-Login session cookie
+    if flask.has_request_context() and getattr(current_user, "is_authenticated", False):
+        uid = int(current_user.get_id())
+        user = session.get(DashboardUser, uid)
+        if user is not None and user.is_active:
+            return user
 
-    if user is None:
-        try:
-            user = DashboardUser(email=email)
-            session.add(user)
-            session.commit()
-            session.refresh(user)
-        except IntegrityError:
-            session.rollback()
-            user = session.scalars(stmt).first()
+    # 2. Optional Workspace dev impersonation or DE SSO fallback
+    if os.environ.get("DASH_ENTERPRISE_ENV") == "WORKSPACE":
+        dev_email = os.environ.get("DEV_USER_EMAIL", "").strip().lower()
+        if dev_email:
+            return get_or_create_current_user(session, email_override=dev_email)
 
-    if user is None:
-        raise AuthenticationError(f"Failed to provision DashboardUser for {email}")
+    if (
+        flask.has_request_context()
+        and auth is not None
+        and os.environ.get("ENABLE_DE_SSO_FALLBACK", "").strip().lower() in {"1", "true", "yes"}
+    ):
+        user_data = auth.get_user_data() or {}
+        identifier = (
+            user_data.get("email")
+            or user_data.get("preferred_username")
+            or user_data.get("username")
+            or auth.get_username()
+        )
+        if identifier:
+            return get_or_create_current_user(session, email_override=str(identifier))
 
-    return user
+    raise AuthenticationError("User is not authenticated.")
 
 
 def require_submission_access(
