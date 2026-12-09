@@ -7,12 +7,20 @@ from portal_core.engine import PortalEngine
 
 
 def _format_carryover_summary(matched: dict) -> str:
-    glob_count = len(matched.get("global", {})) + len(matched.get("extra_global", {}))
+    glob_count = (
+        len(matched.get("global", {}))
+        + len(matched.get("extra_global", {}))
+        + len(matched.get("removed_extra_global", []))
+    )
     var_map = matched.get("variables", {})
     var_attr_count = sum(
-        len(v.get("fields", {})) + len(v.get("extra_attrs", {}))
+        len(v.get("fields", {}))
+        + len(v.get("extra_attrs", {}))
+        + len(v.get("removed_extra_attrs", []))
         for v in var_map.values()
     )
+    deleted_var_count = len(matched.get("deleted_variables", []))
+
     parts = []
     if glob_count:
         parts.append(f"{glob_count} global attribute{'s' if glob_count != 1 else ''}")
@@ -22,7 +30,11 @@ def _format_carryover_summary(matched: dict) -> str:
             f"{var_attr_count} variable attribute{'s' if var_attr_count != 1 else ''} "
             f"across {var_count} variable{'s' if var_count != 1 else ''}"
         )
-    detail = " and ".join(parts) if parts else f"{matched.get('total_count', 0)} edit(s)"
+    if deleted_var_count:
+        parts.append(
+            f"{deleted_var_count} deleted variable{'s' if deleted_var_count != 1 else ''}"
+        )
+    detail = ", ".join(parts) if parts else f"{matched.get('total_count', 0)} edit(s)"
     return f"Previous portal edits match this file ({detail}). Apply them to the updated file?"
 
 
