@@ -60,11 +60,11 @@ def extract_prior_portal_edits(
 
 
 def filter_matching_edits(prior_edits: dict, new_metadata: dict) -> dict:
-    """Filter prior portal edits to fields/variables present in the newly uploaded file."""
+    """Filter prior portal edits to fields/variables applicable to the newly uploaded file."""
     new_glob = new_metadata.get("global_attributes", {})
     matched_global = {
         k: v for k, v in prior_edits.get("global", {}).items()
-        if k in new_glob and v != new_glob.get(k)
+        if v != new_glob.get(k)
     }
     matched_extra_global = {
         k: v for k, v in prior_edits.get("extra_global", {}).items()
@@ -79,7 +79,7 @@ def filter_matching_edits(prior_edits: dict, new_metadata: dict) -> dict:
         target_var = new_vars[vname]
         fields = {
             k: v for k, v in edits.get("fields", {}).items()
-            if k in target_var and v != target_var.get(k)
+            if v != target_var.get(k)
         }
         extra = {
             k: v for k, v in edits.get("extra_attrs", {}).items()
