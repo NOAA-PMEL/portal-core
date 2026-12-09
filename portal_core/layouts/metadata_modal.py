@@ -46,6 +46,61 @@ def build_content_panels(portal):
         )
     return panels
 
+def create_carryover_banner():
+                        return html.Div(
+                            id="carryover-edits-banner",
+                            style={
+                                "display": "none",
+                                "alignItems": "center",
+                                "justifyContent": "space-between",
+                                "gap": "12px",
+                                "backgroundColor": "rgba(56, 217, 169, 0.10)",
+                                "borderBottom": "1px solid rgba(56, 217, 169, 0.35)",
+                                "padding": "9px 22px",
+                                "flexShrink": 0,
+                            },
+                            children=[
+                                html.Span(
+                                    id="carryover-edits-summary",
+                                    style={"fontSize": "12px", "color": "#d8f5ec", "fontWeight": "500"},
+                                ),
+                                html.Div(
+                                    style={"display": "flex", "gap": "8px", "alignItems": "center"},
+                                    children=[
+                                        html.Button(
+                                            "Apply Matching Edits",
+                                            id="btn-apply-carryover-edits",
+                                            n_clicks=0,
+                                            style={
+                                                "backgroundColor": "#38d9a9",
+                                                "color": "#111",
+                                                "border": "none",
+                                                "borderRadius": "4px",
+                                                "padding": "4px 10px",
+                                                "fontSize": "11.5px",
+                                                "fontWeight": "600",
+                                                "cursor": "pointer",
+                                            },
+                                        ),
+                                        html.Button(
+                                            "Keep New File Values",
+                                            id="btn-dismiss-carryover-edits",
+                                            n_clicks=0,
+                                            style={
+                                                "backgroundColor": "transparent",
+                                                "color": "#aaa",
+                                                "border": "1px solid #444",
+                                                "borderRadius": "4px",
+                                                "padding": "4px 10px",
+                                                "fontSize": "11.5px",
+                                                "cursor": "pointer",
+                                            },
+                                        ),
+                                    ],
+                                ),
+                            ],
+                        )
+
 
 def create_metadata_modal(portal):
     """Empty modal shell - content will be added incrementally."""
@@ -118,6 +173,7 @@ def create_metadata_modal(portal):
                         ]
                     ),
 
+                    create_carryover_banner(),
                     *portal.modal_after_header(),
 
                     # Body - sidebar + content panels (WILL NEED TO INJECT PROJECT SPECIFIC HERE)

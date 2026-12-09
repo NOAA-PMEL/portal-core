@@ -361,6 +361,16 @@ class PortalEngine:
         A portal with no extension tables doesn't override this.
         """
         return None
+
+    def apply_carryover_edits(
+        self, submission_id: str, matched_edits: dict
+    ) -> tuple[dict, dict, list[dict]] | None:
+        """
+        Persist carried-over metadata edits onto the newly uploaded file's
+        metadata for `submission_id` and return `(edited_metadata, load_signal, grid_rows)`.
+        Return None if this portal does not support metadata edit carry-over.
+        """
+        return None
     
     # -------------------------------------------------------------------------
     # Diagnostics

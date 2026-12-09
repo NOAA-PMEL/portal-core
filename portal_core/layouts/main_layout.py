@@ -19,6 +19,7 @@ def get_layout(app, portal):
             dcc.Store(id="edit-click-store"),
             dcc.Store(id="archive-click-store"),
             dcc.Store(id="metadata-store", data={}),
+            dcc.Store(id="pending-carryover-edits-store", data=None),
             create_auth_modal(),
             *portal.app_stores(),
             # Header

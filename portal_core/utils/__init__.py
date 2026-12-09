@@ -32,6 +32,11 @@ from portal_core.utils.auth_utils import (
     is_user_admin,
     require_submission_access,
 )
+from portal_core.utils.carryover import (
+    apply_matching_edits,
+    extract_prior_portal_edits,
+    filter_matching_edits,
+)
 
 __all__ = [
     'sha256sum', 
@@ -65,4 +70,7 @@ __all__ = [
     "get_or_create_current_user",
     "is_user_admin",
     "require_submission_access",
+    "apply_matching_edits",
+    "extract_prior_portal_edits",
+    "filter_matching_edits",
 ]

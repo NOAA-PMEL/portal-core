@@ -81,14 +81,15 @@ def register_file_callbacks(app, save_file_func, archive_file_func):
         contents, names = _normalize_upload(data_contents, data_filenames)
         empty_msg = "No data files uploaded yet" if get_config().ALLOW_MULTIPLE_DATA_FILES else "No data file uploaded yet"
 
+        notifications = []
         if not get_config().ALLOW_MULTIPLE_DATA_FILES:
             existing_files = get_data_files(current_submission, category)
-            if not existing_files.empty or len(names) > 1:
+            if len(names) > 1:
                 n = ddk.Notification(
                     title="Multiple Files Not Allowed",
                     children=[
                         html.P("A submission only allows a single primary data file."),
-                        html.P("Please delete the existing file before uploading a replacement."),
+                        html.P("Please upload one replacement file at a time."),
                     ],
                     user_dismiss=True, type="danger", timeout=5000, className="makewhite",
                 )
@@ -97,6 +98,26 @@ def register_file_callbacks(app, save_file_func, archive_file_func):
                     existing_files, current_submission, show_delete=True, context="wizard", empty_message="No data file uploaded yet",
                 )
                 return [df_sub.to_dict("records"), VISIBLE_BLOCK, None, None, None, [n], file_list, no_update]
+
+            if not existing_files.empty:
+                new_filename = os.path.basename(str(names[0]))
+                for _, old_row in existing_files.iterrows():
+                    old_filename = os.path.basename(str(old_row["filename"]))
+                    delete_file(old_row["id"], user_or_id=dashboard_user["id"])
+                    archive_file_func(old_filename, dashboard_user, current_submission)
+                    notifications.append(
+                        ddk.Notification(
+                            title="Data File Replaced",
+                            children=[html.P(f"Replaced {old_filename} with {new_filename}.")],
+                            user_dismiss=True, type="info", timeout=4000, className="makewhite",
+                        )
+                    )
+
+                generated_dir = Path(UPLOAD_DIRECTORY) / os.path.basename(str(current_submission)) / "generated"
+                if generated_dir.is_dir():
+                    for stale_file in generated_dir.iterdir():
+                        if stale_file.is_file():
+                            stale_file.unlink(missing_ok=True)
 
         Path(os.path.join(UPLOAD_DIRECTORY, os.path.basename(str(current_submission)))).mkdir(parents=True, exist_ok=True)
         notifications = []
