@@ -38,15 +38,10 @@ def delete_file(
                 require_editable=False,
             )
 
-        # Remove any derived/generated File rows referencing this file first
-        derived_files = (
-            session.query(File)
-            .where(File.source_file_id == file_id)
-            .all()
+        # Delete any derived/generated File rows referencing this file first
+        session.query(File).filter(File.source_file_id == file_id).delete(
+            synchronize_session=False
         )
-        for derived in derived_files:
-            session.delete(derived)
-
         session.delete(file_to_delete)
         session.commit()
 
