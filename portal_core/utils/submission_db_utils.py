@@ -28,7 +28,7 @@ def delete_file(
     file_id: int, user_or_id: Optional[UserRef] = None
 ) -> None:
     with Session(postgres_engine) as session:
-        file_to_delete = session.query(File).where(File.id==file_id).one()
+        file_to_delete = session.query(File).where(File.id == file_id).one()
         if user_or_id is not None:
             user = _resolve_user(session, user_or_id)
             require_submission_access(
@@ -37,6 +37,16 @@ def delete_file(
                 user,
                 require_editable=False,
             )
+
+        # Remove any derived/generated File rows referencing this file first
+        derived_files = (
+            session.query(File)
+            .where(File.source_file_id == file_id)
+            .all()
+        )
+        for derived in derived_files:
+            session.delete(derived)
+
         session.delete(file_to_delete)
         session.commit()
 
