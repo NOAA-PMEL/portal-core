@@ -7,6 +7,7 @@ from portal_core.callbacks.grid_callbacks import register_grid_callbacks
 from portal_core.callbacks.preview_callbacks import register_preview_callbacks
 from portal_core.callbacks.wizard_callbacks import register_wizard_callbacks
 from portal_core.callbacks.metadata_modal_callbacks import register_metadata_modal_callbacks
+from portal_core.callbacks.carryover_callbacks import register_carryover_callbacks
 
 
 def register_callbacks(app, save_file, archive_file, sha256sum, portal):
@@ -25,4 +26,5 @@ def register_callbacks(app, save_file, archive_file, sha256sum, portal):
     register_grid_callbacks(app, sha256sum, portal)
     register_preview_callbacks(app, portal=portal)
     register_metadata_modal_callbacks(app)
+    register_carryover_callbacks(app, portal)
    
