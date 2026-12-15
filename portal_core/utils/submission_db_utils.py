@@ -140,6 +140,7 @@ def get_submissions_with_file_lists(dashboard_user_id, metadata_url):
         FROM {submissions_table} a
         LEFT JOIN {files_table} b
             ON a.id = b.submission_id
+           AND b.scan_status = 'clean'
         WHERE a.dashboard_user_id = :user_id
         """
     )

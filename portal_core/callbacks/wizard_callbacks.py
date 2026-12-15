@@ -1,4 +1,5 @@
 import time
+import dash_design_kit as ddk
 from dash import Input, Output, State, callback_context, exceptions, html, no_update
 from sqlalchemy.orm import Session
 
@@ -137,12 +138,78 @@ def register_wizard_callbacks(app):
             return hidden, hidden, visible
         return hidden, hidden, hidden
 
+def _check_wizard_scan_block(submission_id, step_filter=None):
+        """
+        Return a ddk.Notification if any file in the submission (or current step's category)
+        is still scanning or quarantined/errored; otherwise return None.
+        """
+        if not submission_id:
+            return None
+        categories = (
+            ["data"]
+            if step_filter == 1
+            else ["supplemental"]
+            if step_filter == 2
+            else ["data", "supplemental"]
+        )
+        scanning_names = []
+        blocked_names = []
+        for cat in categories:
+            df_files = get_data_files(submission_id, cat)
+            if df_files.empty or "scan_status" not in df_files.columns:
+                continue
+            for _, row in df_files.iterrows():
+                status = str(row["scan_status"] or "clean").strip().lower()
+                fname = str(row["filename"])
+                if status in ("pending_scan", "scanning"):
+                    scanning_names.append(fname)
+                elif status != "clean":
+                    blocked_names.append(fname)
+
+        if scanning_names:
+            return ddk.Notification(
+                title="Malware Scan In Progress",
+                children=[
+                    html.P(
+                        f"Please wait for security scanning to finish before continuing: {', '.join(scanning_names)}"
+                    )
+                ],
+                user_dismiss=True,
+                type="info",
+                timeout=4000,
+                className="makewhite",
+            )
+        if blocked_names:
+            return ddk.Notification(
+                title="Quarantined File Must Be Deleted",
+                children=[
+                    html.P(
+                        f"Delete the flagged file(s) before continuing: {', '.join(blocked_names)}"
+                    )
+                ],
+                user_dismiss=True,
+                type="danger",
+                timeout=6000,
+                className="makewhite",
+            )
+        return None
+
     @app.callback(
-        Output("current-step", "data", allow_duplicate=True),
-        Input("btn-wizard-next", "n_clicks"), State("current-step", "data"), prevent_initial_call=True,
+        [
+            Output("current-step", "data", allow_duplicate=True),
+            Output("notifications", "children", allow_duplicate=True),
+        ],
+        Input("btn-wizard-next", "n_clicks"),
+        [State("current-step", "data"), State("current-submission", "data")],
+        prevent_initial_call=True,
     )
-    def next_step(n_clicks, current_step):
-        return current_step if n_clicks is None else min(current_step + 1, 3)
+    def next_step(n_clicks, current_step, current_submission):
+        if n_clicks is None:
+            return current_step, no_update
+        blocker = _check_wizard_scan_block(current_submission, step_filter=current_step)
+        if blocker is not None:
+            return current_step, [blocker]
+        return min(current_step + 1, 3), no_update
 
     @app.callback(
         Output("current-step", "data", allow_duplicate=True),
@@ -192,6 +259,10 @@ def register_wizard_callbacks(app):
                 user_id = get_or_create_current_user(session).id
         except AuthenticationError:
             raise exceptions.PreventUpdate
+
+        blocker = _check_wizard_scan_block(current_submission, step_filter=None)
+        if blocker is not None:
+            return [no_update, no_update, no_update, no_update, no_update, no_update, [blocker]]
 
         df_sub = get_submissions_with_file_lists(user_id, metadata_url).sort_values(by="date_created", ascending=False)
         if not df_sub.empty:
