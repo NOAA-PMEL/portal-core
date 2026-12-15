@@ -17,12 +17,14 @@ from portal_core.utils import (
     PORTAL_ASSETS_SEGMENT, 
     portal_asset_url
 )
+from portal_core.tasks import register_portal_core_tasks
 
  # Create an instance of Celery
 celery_app = Celery(
     broker=os.environ.get("REDIS_URL", "redis://127.0.0.1:6379"),
     backend=os.environ.get("REDIS_URL", "redis://127.0.0.1:6379"),
 )
+scan_uploaded_file_task = register_portal_core_tasks(celery_app)
 
 def create_app(portal, config_path):
     config = init_config(config_path) # BEFORE layouts/callbacks run

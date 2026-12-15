@@ -9,6 +9,7 @@ from portal_core.constants import (
     files_table
 )
 from portal_core.models import DashboardUser, File, OadsMetadata, Submission
+from portal_core.models.metadata import FileScanStatus
 from portal_core.utils.auth_utils import require_submission_access
 
 UserRef = Union[DashboardUser, dict, int]
@@ -59,8 +60,6 @@ def delete_submission(submission: str, dashboard_user: UserRef) -> None:
         session.commit()
 
 def get_data_files(submission: str, category: str) -> pd.DataFrame:
-    # SELECT * FROM file JOIN submission ON submission_id=file.submission_id WHERE file.submission_id=1;
-    # Brynn added category as an input so gets data files by category
     data_files = text(
         f"""
         SELECT
@@ -68,6 +67,11 @@ def get_data_files(submission: str, category: str) -> pd.DataFrame:
             f.filename AS filename,
             f.created AS modified,
             f.category AS category,
+            f.scan_status AS scan_status,
+            f.scan_engine AS scan_engine,
+            f.scan_detail AS scan_detail,
+            f.scanned_at AS scanned_at,
+            f.size_bytes AS size_bytes,
             s.id AS submission_id,
             s.dashboard_user_id AS dashboard_user_id,
             s.date_submitted_to_ncei
@@ -75,6 +79,7 @@ def get_data_files(submission: str, category: str) -> pd.DataFrame:
         JOIN {submissions_table} s ON s.id = f.submission_id
         WHERE f.submission_id = :submission_id
           AND f.category = :category
+        ORDER BY f.id ASC
         """
     )
     with postgres_engine.begin() as conn:
@@ -135,6 +140,7 @@ def get_submissions_with_file_lists(dashboard_user_id, metadata_url):
         FROM {submissions_table} a
         LEFT JOIN {files_table} b
             ON a.id = b.submission_id
+           AND b.scan_status = 'clean'
         WHERE a.dashboard_user_id = :user_id
         """
     )
@@ -271,7 +277,9 @@ def insert_file(
     mime: str,
     category: str,
     user_or_id: Optional[UserRef] = None,
-) -> None:
+    scan_status: str = FileScanStatus.PENDING_SCAN.value,
+    size_bytes: Optional[int] = None,
+) -> int:
     with Session(postgres_engine) as session:
         if user_or_id is not None:
             user = _resolve_user(session, user_or_id)
@@ -283,9 +291,14 @@ def insert_file(
             filename=filename,
             mime=mime,
             category=category,
+            scan_status=scan_status,
+            size_bytes=size_bytes,
         )
         session.add(file)
+        session.flush()
+        new_file_id = int(file.id)
         session.commit()
+        return new_file_id
 
 
 def insert_submission(submission: str, dashboard_user_id: int) -> None:

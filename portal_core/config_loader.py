@@ -1,6 +1,7 @@
 """
 Instance-specifc settings, loaded from a portal's config.yaml file.
 """
+import os
 from pathlib import Path
 import yaml
 
@@ -35,6 +36,19 @@ class Config:
             str(data.get("show_validation_counts", False)).strip().lower()
             in ["true", "1", "yes"]
         )
+
+        scan_cfg = data.get("malware_scanning") or {}
+        default_backend = (
+            "workspace"
+            if os.environ.get("DASH_ENTERPRISE_ENV") == "WORKSPACE"
+            else "clamav"
+        )
+        self.SCANNER_BACKEND = (
+            os.environ.get("SCANNER_BACKEND")
+            or scan_cfg.get("backend")
+            or default_backend
+        ).strip().lower()
+        self.SCANNER_SETTINGS = scan_cfg
 
 _config = None
 

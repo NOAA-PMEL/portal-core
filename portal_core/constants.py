@@ -2,6 +2,7 @@ import os
 import redis
 import logging
 from sqlalchemy import create_engine
+from pathlib import Path
 
 VISIBLE_BLOCK = {"display": ""}
 HIDDEN_BLOCK = {"display": "none"}
@@ -16,6 +17,14 @@ UPLOAD_DIRECTORY = os.environ.get("UPLOAD_DIRECTORY")
 ARCHIVE_DIRECTORY = os.environ.get("ARCHIVE_DIRECTORY")
 BAG_DIRECTORY = os.environ.get("BAG_DIRECTORY")
 TAR_DIRECTORY = os.environ.get("TAR_DIRECTORY")
+
+_mount_parent = Path(UPLOAD_DIRECTORY).resolve().parent if UPLOAD_DIRECTORY else Path("/tmp")
+INCOMING_RAW_DIRECTORY = os.environ.get(
+    "INCOMING_RAW_DIRECTORY", str(_mount_parent / "incoming" / "raw")
+)
+QUARANTINE_DIRECTORY = os.environ.get(
+    "QUARANTINE_DIRECTORY", str(_mount_parent / "quarantine")
+)
 
 submissions_table = "submission"
 files_table = "file"
