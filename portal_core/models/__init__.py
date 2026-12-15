@@ -15,7 +15,7 @@ from portal_core.models.metadata import (
     OadsMetadataDataSubmitter,
     RelatedDataset,
     File,
-    ,
+    FileCategory,
     FileScanStatus,
     PersonOrganization,
     OadsMetadataSchema
