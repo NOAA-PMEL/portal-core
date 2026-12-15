@@ -262,6 +262,20 @@ def create_metadata_modal(portal):
                                 id='btn-save-metadata',
                                 style={
                                     'padding': '10px 20px',
+                                    'backgroundColor': '#2b5797',
+                                    'color': '#ffffff',
+                                    'border': '1px solid #3a6db5',
+                                    'borderRadius': '4px',
+                                    'cursor': 'pointer',
+                                    'fontSize': '14px',
+                                    'fontWeight': 'bold',
+                                }
+                            ),
+                            html.Button(
+                                'Save & Close',
+                                id='btn-save-close-metadata',
+                                style={
+                                    'padding': '10px 20px',
                                     'backgroundColor': '#0066cc',
                                     'color': '#ffffff',
                                     'border': '1px solid #0052a3',
