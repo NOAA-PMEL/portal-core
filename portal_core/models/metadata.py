@@ -1,6 +1,6 @@
 from typing import Optional, List
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import Boolean, DateTime, String, ARRAY, ForeignKey, UniqueConstraint, func, Integer
+from sqlalchemy import Boolean, DateTime, String, ARRAY, ForeignKey, UniqueConstraint, func, Integer, BigInteger
 from pydantic import BaseModel, ConfigDict
 from portal_core.models.base import Base
 from flask_login import UserMixin
