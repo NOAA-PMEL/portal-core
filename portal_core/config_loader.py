@@ -1,6 +1,7 @@
 """
 Instance-specifc settings, loaded from a portal's config.yaml file.
 """
+import os
 from pathlib import Path
 import yaml
 
