@@ -138,7 +138,7 @@ def register_wizard_callbacks(app):
             return hidden, hidden, visible
         return hidden, hidden, hidden
 
-def _check_wizard_scan_block(submission_id, step_filter=None):
+    def _check_wizard_scan_block(submission_id, step_filter=None):
         """
         Return a ddk.Notification if any file in the submission (or current step's category)
         is still scanning or quarantined/errored; otherwise return None.
