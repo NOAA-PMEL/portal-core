@@ -161,6 +161,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             Output("files", "value", allow_duplicate=True),
             Output("preview-card", "style", allow_duplicate=True),
             Output("preview-plots", "children", allow_duplicate=True),
+            Output("notifications", "children", allow_duplicate=True),
         ],
         [Input("file-click-store", "data")],
         [State("dashboard-user", "data"), State("submissions", "rowData")],
@@ -168,31 +169,79 @@ def register_grid_callbacks(app, sha256sum_func, portal):
     )
     def handel_data_file_click(in_file_clicked, state_user, state_row_data):
         if not in_file_clicked:
-            return [no_update] * 5
+            return [no_update] * 6
         filename = in_file_clicked.get("filename")
         submission_id = in_file_clicked.get("db_id")
         if not submission_id:
-            return [no_update] * 5
+            return [no_update] * 6
 
         try:
             with Session(postgres_engine) as session:
                 user = get_or_create_current_user(session)
                 require_submission_access(session, submission_id, user, require_editable=False)
         except (AuthenticationError, SubmissionAccessError, LookupError):
-            return [no_update] * 5
+            return [no_update] * 6
 
         safe_sub_id = os.path.basename(str(submission_id))
         files = get_data_files(safe_sub_id, "data")
-        if len(files) > 0:
+        if files.empty:
+            return [no_update] * 6
+
+        if "scan_status" in files.columns and filename:
+            clicked_rows = files[files["filename"] == filename]
+            if not clicked_rows.empty:
+                status = str(clicked_rows.iloc[-1]["scan_status"] or "clean")
+                if status in ("pending_scan", "scanning"):
+                    msg = html.Div(
+                        f"⏳ '{filename}' is still undergoing malware scanning — preview will unlock once clean.",
+                        style={
+                            "backgroundColor": "rgba(252, 211, 77, 0.15)",
+                            "border": "1px solid rgba(252, 211, 77, 0.4)",
+                            "borderRadius": "4px",
+                            "color": "#f7b44f",
+                            "padding": "10px 14px",
+                            "fontSize": "13px",
+                            "marginBottom": "10px",
+                        },
+                    )
+                    return [no_update, no_update, no_update, no_update, no_update, [msg]]
+                if status != "clean":
+                    msg = html.Div(
+                        f"🛡️ Preview blocked: '{filename}' did not pass malware scanning ({status}).",
+                        style={
+                            "backgroundColor": "rgba(255, 107, 107, 0.12)",
+                            "border": "1px solid rgba(255, 107, 107, 0.4)",
+                            "borderRadius": "4px",
+                            "color": "#ff6b6b",
+                            "padding": "10px 14px",
+                            "fontSize": "13px",
+                            "marginBottom": "10px",
+                        },
+                    )
+                    return [no_update, no_update, no_update, no_update, no_update, [msg]]
+
+        clean_files = (
+            files[files["scan_status"] == "clean"]
+            if "scan_status" in files.columns
+            else files
+        )
+        if len(clean_files) > 0:
             file_options, file_value = [], None
-            for file in files["filename"]:
+            for file in clean_files["filename"]:
                 safe_file = os.path.basename(str(file))
                 file_path = f"{UPLOAD_DIRECTORY}/{safe_sub_id}/{safe_file}"
                 file_options.append({"label": safe_file, "value": file_path})
                 if filename == file:
                     file_value = file_path
-            return [HIDDEN_BLOCK, file_options, file_value or file_options[0]["value"], VISIBLE_BLOCK, []]
-        return [no_update] * 5
+            return [
+                HIDDEN_BLOCK,
+                file_options,
+                file_value or file_options[0]["value"],
+                VISIBLE_BLOCK,
+                [],
+                no_update,
+            ]
+        return [no_update] * 6
 
     @app.callback(
         [Output("submissions", "rowData", allow_duplicate=True), Output("notifications", "children", allow_duplicate=True)],
@@ -216,8 +265,25 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             du = user.email.replace("@", "_at_")
             submission = require_submission_access(session, submission_id, user, require_editable=False)
 
-            if len(get_data_files(submission_id, "data")) == 0:
+            data_df = get_data_files(submission_id, "data")
+            supp_df = get_data_files(submission_id, "supplemental")
+            if len(data_df) == 0:
                 return [no_update, [html.Div("⚠️ Data file required", style=warn_style)]]
+
+            for check_df in (data_df, supp_df):
+                if not check_df.empty and "scan_status" in check_df.columns:
+                    unverified = check_df[check_df["scan_status"] != "clean"]
+                    if not unverified.empty:
+                        bad_names = ", ".join(unverified["filename"].astype(str).tolist())
+                        return [
+                            no_update,
+                            [
+                                html.Div(
+                                    f"🛡️ All files must pass malware scanning before submission (blocked: {bad_names}).",
+                                    style=warn_style,
+                                )
+                            ],
+                        ]
 
             submission.date_submitted_to_ncei = datetime.now()
             submission.submitted_to_ncei = True

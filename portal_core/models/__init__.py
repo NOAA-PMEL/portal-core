@@ -15,6 +15,8 @@ from portal_core.models.metadata import (
     OadsMetadataDataSubmitter,
     RelatedDataset,
     File,
+    ,
+    FileScanStatus,
     PersonOrganization,
     OadsMetadataSchema
 )
@@ -39,6 +41,8 @@ __all__ = [
     "OadsMetadataDataSubmitter",
     "RelatedDataset",
     "File",
+    "FileCategory",
+    "FileScanStatus",
     "PersonOrganization",
     "OadsMetadataSchema",
     "db"

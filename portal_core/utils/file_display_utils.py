@@ -3,116 +3,245 @@ Utility functions for displaying file lists across the application
 (in wizard and submission table)
 """
 import os
+import pandas as pd
 from dash import html
 from portal_core.constants import UPLOAD_DIRECTORY
 
+
 def format_file_size(size_bytes):
     """Convert bytes to human readable format"""
-    if size_bytes is None:
+    if size_bytes is None or pd.isna(size_bytes):
         return "Unknown"
-    for unit in ['B', 'KB', 'MB', 'GB']:
-        if size_bytes < 1024.0:
-            return f"{size_bytes:.1f} {unit}"
-        size_bytes /= 1024.0
-    return f"{size_bytes:.1f} TB"
+    size_val = float(size_bytes)
+    for unit in ["B", "KB", "MB", "GB"]:
+        if size_val < 1024.0:
+            return f"{size_val:.1f} {unit}"
+        size_val /= 1024.0
+    return f"{size_val:.1f} TB"
 
-def create_file_item(filename, file_size=None, file_type=None, file_id=None, show_delete=True, context='wizard'):
+
+def _build_scan_badge(scan_status: str):
+    status = (scan_status or "clean").strip().lower()
+    base_pill = {
+        "fontSize": "11px",
+        "fontWeight": "600",
+        "padding": "2px 8px",
+        "borderRadius": "999px",
+        "marginLeft": "8px",
+        "whiteSpace": "nowrap",
+    }
+    if status in ("pending_scan", "scanning"):
+        return (
+            html.Span(
+                "⏳ Scanning…",
+                style={
+                    **base_pill,
+                    "color": "#f7b44f",
+                    "backgroundColor": "rgba(247, 180, 79, 0.14)",
+                    "border": "1px solid rgba(247, 180, 79, 0.4)",
+                },
+            ),
+            "#665229",
+        )
+    if status == "quarantined":
+        return (
+            html.Span(
+                "🛡️ Quarantined",
+                style={
+                    **base_pill,
+                    "color": "#ff6b6b",
+                    "backgroundColor": "rgba(255, 107, 107, 0.15)",
+                    "border": "1px solid rgba(255, 107, 107, 0.45)",
+                },
+            ),
+            "rgba(255, 107, 107, 0.55)",
+        )
+    if status == "scan_error":
+        return (
+            html.Span(
+                "⚠️ Scan Error",
+                style={
+                    **base_pill,
+                    "color": "#ff8787",
+                    "backgroundColor": "rgba(255, 107, 107, 0.12)",
+                    "border": "1px solid rgba(255, 107, 107, 0.4)",
+                },
+            ),
+            "rgba(255, 107, 107, 0.45)",
+        )
+    return (
+        html.Span(
+            "✓ Scan passed",
+            style={
+                **base_pill,
+                "color": "#38d9a9",
+                "backgroundColor": "rgba(56, 217, 169, 0.12)",
+                "border": "1px solid rgba(56, 217, 169, 0.35)",
+            },
+        ),
+        "#444",
+    )
+
+
+def create_file_item(
+    filename,
+    file_size=None,
+    file_type=None,
+    file_id=None,
+    show_delete=True,
+    context="wizard",
+    scan_status="clean",
+    scan_detail=None,
+):
     """
-    Helper function to create a styled file list item.
-    Return htmlDiv containg the formatted file item
+    Helper function to create a styled file list item with malware scan status badge.
     """
-    # Format file_size if its a number
-    if isinstance(file_size, (int, float)):
+    if isinstance(file_size, (int, float)) and not pd.isna(file_size):
         file_size = format_file_size(file_size)
 
-    # Choose delete button ID based on context
-    if context == 'wizard':
-        delete_id = {'type': 'wizard-delete-file', 'index': file_id}
-    elif context == 'dropdown':
-        delete_id = {'type': 'dropdown-delete-file', 'index': file_id}
+    if context == "wizard":
+        delete_id = {"type": "wizard-delete-file", "index": file_id}
+    elif context == "dropdown":
+        delete_id = {"type": "dropdown-delete-file", "index": file_id}
     else:
-        delete_id = {'type': 'generic-delete-file', 'index': file_id}
+        delete_id = {"type": "generic-delete-file", "index": file_id}
 
-    return html.Div([
-        html.Div([
-            # FIle icon and name
-            html.Span('📄', style={'marginRight': '8px', 'fontSize': '16px'}),
-            html.Span(filename, style={
-                'color': '#e0e0e0',
-                'fontWeight': 'bold',
-                'flex': 1,
-                'wordBreak': 'break-word'
-            }),
-        ], style={'display': 'flex', 'alignItems': 'center', ' marginBottom': '5px'}),
+    normalized_status = (scan_status or "clean").strip().lower()
+    badge_el, border_color = _build_scan_badge(normalized_status)
 
-        # File details row
-        html.Div([
-            html.Span(f"Type: {file_type or 'Unknown'}", style={
-                'color': '#999',
-                'fontSize': '12px',
-                'marginRight': '15px'
-            }),
-            html.Span(f"Size: {file_size or 'Unknown'}", style={
-                'color': '#999', 
-                'fontSize': '12px'
-            }),
-            html.Span('Delete', 
-            id=delete_id if file_id else None,
-            n_clicks=0, 
-            style={
-                'color': 'red',
-                'fontSize': '12px',
-                'marginLeft': 'auto',
-                'cursor': 'pointer',
-                'textDecoration': 'underline',
-                'display': 'inline-block' if show_delete else 'none'
-            }
-            ) if show_delete else None
-        ], style={'display': 'flex', 'alignItems': 'center'}),      
-    ], style={
-        'padding': '12px',
-        'backgroundColor': '#212121',
-        'borderRadius': '5px',
-        'marginBottom': '10px',
-        'border': '1px solid #444'
-    })
+    children = [
+        html.Div(
+            [
+                html.Span("📄", style={"marginRight": "8px", "fontSize": "16px"}),
+                html.Span(
+                    filename,
+                    style={
+                        "color": "#e0e0e0",
+                        "fontWeight": "bold",
+                        "flex": 1,
+                        "wordBreak": "break-word",
+                    },
+                ),
+                badge_el,
+            ],
+            style={"display": "flex", "alignItems": "center", "marginBottom": "5px"},
+        ),
+        html.Div(
+            [
+                html.Span(
+                    f"Type: {file_type or 'Unknown'}",
+                    style={"color": "#999", "fontSize": "12px", "marginRight": "15px"},
+                ),
+                html.Span(
+                    f"Size: {file_size or 'Unknown'}",
+                    style={"color": "#999", "fontSize": "12px"},
+                ),
+                html.Span(
+                    "Delete",
+                    id=delete_id if file_id else None,
+                    n_clicks=0,
+                    style={
+                        "color": "red",
+                        "fontSize": "12px",
+                        "marginLeft": "auto",
+                        "cursor": "pointer",
+                        "textDecoration": "underline",
+                        "display": "inline-block" if show_delete else "none",
+                    },
+                )
+                if show_delete
+                else None,
+            ],
+            style={"display": "flex", "alignItems": "center"},
+        ),
+    ]
 
-def create_file_list_from_dataframe(df, submission_id, show_delete=True, context='wizard', empty_message=None):
+    if normalized_status in ("quarantined", "scan_error"):
+        default_reason = (
+            "Blocked by malware scan and moved to quarantine. Delete this file and upload a clean replacement."
+            if normalized_status == "quarantined"
+            else "Malware scan could not verify this file. Delete and re-upload, or contact support."
+        )
+        detail_msg = f"{scan_detail} — {default_reason}" if scan_detail else default_reason
+        children.append(
+            html.Div(
+                detail_msg,
+                style={
+                    "marginTop": "7px",
+                    "fontSize": "11.5px",
+                    "color": "#ff8787",
+                    "lineHeight": "1.35",
+                },
+            )
+        )
+
+    return html.Div(
+        children,
+        style={
+            "padding": "12px",
+            "backgroundColor": "#212121",
+            "borderRadius": "5px",
+            "marginBottom": "10px",
+            "border": f"1px solid {border_color}",
+        },
+    )
+
+
+def create_file_list_from_dataframe(
+    df, submission_id, show_delete=True, context="wizard", empty_message=None
+):
     """
     Create a list of file items from a dataframe.
-    Returns a list of html.Div elements representing files
+    Only probes UPLOAD_DIRECTORY for legacy rows where size_bytes is NULL and scan_status == 'clean'.
     """
     if df.empty:
-        default_message = "No files uploaded yet" if context=='wizard' else " No files in this submission"
+        default_message = (
+            "No files uploaded yet" if context == "wizard" else "No files in this submission"
+        )
         message = empty_message or default_message
-        return [html.Div(message, style={'color': '#999', 'fontStyle': 'italic', 'padding': '10px'})]
+        return [
+            html.Div(
+                message, style={"color": "#999", "fontStyle": "italic", "padding": "10px"}
+            )
+        ]
 
     file_list = []
+    safe_sid = os.path.basename(str(submission_id))
     for _, row in df.iterrows():
-        # Calculate file size
-        file_path = os.path.join(UPLOAD_DIRECTORY, str(submission_id), row['filename'])
-        file_size = os.path.getsize(file_path) if os.path.exists(file_path) else None
+        safe_name = os.path.basename(str(row["filename"]))
+        scan_status = (row.get("scan_status") if "scan_status" in row else None) or "clean"
+        scan_detail = row.get("scan_detail") if "scan_detail" in row else None
+        raw_size = row.get("size_bytes") if "size_bytes" in row else None
 
+        file_size = None if raw_size is None or pd.isna(raw_size) else int(raw_size)
+        if file_size is None and scan_status == "clean" and UPLOAD_DIRECTORY:
+            clean_path = os.path.join(UPLOAD_DIRECTORY, safe_sid, safe_name)
+            if os.path.exists(clean_path):
+                file_size = os.path.getsize(clean_path)
+
+        ext = safe_name.rsplit(".", 1)[-1].upper() if "." in safe_name else "FILE"
         file_list.append(
             create_file_item(
-                filename=row['filename'],
+                filename=safe_name,
                 file_size=file_size,
-                file_type=row['filename'].split('.')[-1].upper(),
-                file_id=row['id'],
+                file_type=ext,
+                file_id=row["id"],
                 show_delete=show_delete,
-                context=context
+                context=context,
+                scan_status=scan_status,
+                scan_detail=scan_detail,
             )
         )
     return file_list
 
+
 def _normalize_upload(contents, filename):
     """
-    dcc.Upload return scalars when mutliple=False and lists when multiple=True. 
-    instance config varies by portal, so normalize by runtime.
+    dcc.Upload returns scalars when multiple=False and lists when multiple=True.
+    Instance config varies by portal, so normalize at runtime.
     """
     if contents is None:
         return [], []
     if not isinstance(contents, list):
         return [contents], [filename]
     return contents, filename
-

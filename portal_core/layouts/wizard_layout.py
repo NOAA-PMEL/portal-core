@@ -26,7 +26,14 @@ def create_wizard_layout(portal):
         
         html.Div(id="notifications"),
         dcc.Store(id='current-step', data=0),
-        dcc.Store(id='newly-uploaded-data-file'), # For tracking newly added data files (used in Ocean sites portal)
+        dcc.Store(id='newly-uploaded-data-file'), # Emitted ONLY after a primary data file passes malware scan
+        dcc.Store(id='pending-file-scans-store', data=[]),
+        dcc.Interval(
+            id='file-scan-poll-interval',
+            interval=1200,
+            n_intervals=0,
+            disabled=True,
+        ),
 
         # Create the metadata modal - placed outside the wizard panel so it can sit above it (zIndex: 1000)
         create_metadata_modal(portal),

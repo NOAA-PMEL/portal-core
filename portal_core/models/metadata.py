@@ -490,6 +490,14 @@ class FileCategory(str, enum.Enum):
         }
         return labels[self.value]
 
+
+class FileScanStatus(str, enum.Enum):
+    PENDING_SCAN = "pending_scan"
+    SCANNING = "scanning"
+    CLEAN = "clean"
+    QUARANTINED = "quarantined"
+    SCAN_ERROR = "scan_error"
+
 file_category_db_enum = Enum(
     FileCategory,
     native_enum=True,
@@ -516,6 +524,17 @@ class File(Base):
     # source_file for when category = generated (this points to the original file it is derived from)
     source_file_id: Mapped[Optional[int]] = mapped_column(ForeignKey("file.id"), nullable=True)
     source_file: Mapped[Optional["File"]] = relationship("File", remote_side=[id])
+
+    scan_status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default=FileScanStatus.PENDING_SCAN.value,
+        server_default=FileScanStatus.PENDING_SCAN.value,
+    )
+    scan_engine: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    scan_detail: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    scanned_at: Mapped[Optional[DateTime]] = mapped_column(DateTime, nullable=True)
+    size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("source_file_id", name="uq_file_source_file_id"),
