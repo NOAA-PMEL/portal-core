@@ -247,12 +247,21 @@ def create_submission_card():
                 "maxWidth": 130,
             },
             {
-                "field": "date_submitted_to_ncei",
-                "headerName": "Date Submitted to NCEI",
+                "field": "date_submitted",
+                "headerName": "Date Submitted",
                 "filter": True,
-                "width": 135,
-                "minWidth": 115,
-                "maxWidth": 155,
+                "autoHeight": True,
+                "width": 250,
+                "minWidth": 225,
+                "maxWidth": 310,
+                "cellRenderer": "DateSubmittedRenderer",
+                "comparator": {
+                    "function": "(a, b, nodeA, nodeB) => ((nodeA.data && nodeA.data.last_submitted_ts) || 0) - ((nodeB.data && nodeB.data.last_submitted_ts) || 0)"
+                },
+                "cellStyle": {
+                    "display": "flex",
+                    "alignItems": "center",
+                },
             },
             {
                 "headerName": "Edit",
@@ -323,6 +332,14 @@ def create_submission_card():
             dcc.Store(id="selected-submissions", data=[]),
             dcc.Store(id="open-metadata-store", data=None),
             dcc.Store(id="new-submission-ids", data=[]), # used to track new submissions so the new badge can be used in the grid.
+            dcc.Store(id="pending-delivery-store", data=None),
+            dcc.Interval(
+                id="delivery-poll-interval",
+                interval=2000,
+                n_intervals=0,
+                max_intervals=30,
+                disabled=True,
+            ),
 
             # Bulk Actions Bar - appears when items are selectd
             html.Div(
@@ -357,6 +374,8 @@ def create_submission_card():
                     ),
                 ],
             ),
+
+            html.Div(id="grid-notifications"),
 
             dag.AgGrid(
                 id="submissions",
