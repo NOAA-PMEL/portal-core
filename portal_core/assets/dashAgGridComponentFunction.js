@@ -581,3 +581,62 @@ dagcomponentfuncs.ValidationRenderer = function (props) {
         React.createElement('div', { className: 'portal-val-badges' }, badges)
     );
 };
+
+dagcomponentfuncs.DateSubmittedRenderer = function (props) {
+    if (!props.value) {
+        return null;
+    }
+
+    var lines = String(props.value).split('\n').filter(function (l) {
+        return l.trim().length > 0;
+    });
+
+    return React.createElement(
+        'div',
+        {
+            style: {
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                gap: '6px',
+                padding: '6px 0',
+                lineHeight: '1.25',
+            }
+        },
+        lines.map(function (line, idx) {
+            var sepIdx = line.indexOf(': ');
+            if (sepIdx === -1) {
+                return React.createElement(
+                    'div',
+                    { key: idx, style: { whiteSpace: 'nowrap', fontSize: '12px', color: '#9ca3af' } },
+                    line
+                );
+            }
+            var entity = line.slice(0, sepIdx);
+            var timestamp = line.slice(sepIdx + 2);
+            return React.createElement(
+                'div',
+                {
+                    key: idx,
+                    style: {
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        gap: '6px',
+                        whiteSpace: 'nowrap',
+                        fontSize: '12px',
+                    }
+                },
+                React.createElement(
+                    'span',
+                    { style: { fontWeight: '600', color: '#e5e7eb' } },
+                    entity + ':'
+                ),
+                React.createElement(
+                    'span',
+                    { style: { color: '#9ca3af', fontVariantNumeric: 'tabular-nums' } },
+                    timestamp
+                )
+            );
+        })
+    );
+};

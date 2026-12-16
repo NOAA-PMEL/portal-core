@@ -251,19 +251,16 @@ def create_submission_card():
                 "headerName": "Date Submitted",
                 "filter": True,
                 "autoHeight": True,
-                "width": 205,
-                "minWidth": 170,
-                "maxWidth": 260,
-                "cellRenderer": None,
+                "width": 250,
+                "minWidth": 225,
+                "maxWidth": 310,
+                "cellRenderer": "DateSubmittedRenderer",
                 "comparator": {
                     "function": "(a, b, nodeA, nodeB) => ((nodeA.data && nodeA.data.last_submitted_ts) || 0) - ((nodeB.data && nodeB.data.last_submitted_ts) || 0)"
                 },
                 "cellStyle": {
-                    "whiteSpace": "pre-line",
-                    "lineHeight": "1.45",
                     "display": "flex",
                     "alignItems": "center",
-                    "fontSize": "12px",
                 },
             },
             {
