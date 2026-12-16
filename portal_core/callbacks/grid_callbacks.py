@@ -246,7 +246,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             ]
         return [no_update] * 6
     
-    @app.callback(
+@app.callback(
         [
             Output("submissions", "rowData", allow_duplicate=True),
             Output("grid-notifications", "children", allow_duplicate=True),
