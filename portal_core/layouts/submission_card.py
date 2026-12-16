@@ -247,12 +247,24 @@ def create_submission_card():
                 "maxWidth": 130,
             },
             {
-                "field": "date_submitted_to_ncei",
-                "headerName": "Date Submitted to NCEI",
+                "field": "date_submitted",
+                "headerName": "Date Submitted",
                 "filter": True,
-                "width": 135,
-                "minWidth": 115,
-                "maxWidth": 155,
+                "autoHeight": True,
+                "width": 205,
+                "minWidth": 170,
+                "maxWidth": 260,
+                "cellRenderer": None,
+                "comparator": {
+                    "function": "(a, b, nodeA, nodeB) => ((nodeA.data && nodeA.data.last_submitted_ts) || 0) - ((nodeB.data && nodeB.data.last_submitted_ts) || 0)"
+                },
+                "cellStyle": {
+                    "whiteSpace": "pre-line",
+                    "lineHeight": "1.45",
+                    "display": "flex",
+                    "alignItems": "center",
+                    "fontSize": "12px",
+                },
             },
             {
                 "headerName": "Edit",
@@ -357,7 +369,7 @@ def create_submission_card():
                     ),
                 ],
             ),
-            
+
             html.Div(id="grid-notifications"),
 
             dag.AgGrid(

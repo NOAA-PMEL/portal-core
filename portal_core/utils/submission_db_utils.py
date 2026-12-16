@@ -200,6 +200,72 @@ def get_submissions_with_file_lists(dashboard_user_id, metadata_url):
         df["date_created"] = pd.to_datetime(df["date_created"]).dt.strftime(
             "%Y-%m-%d"
         )
+
+        # Aggregate latest delivered timestamp per destination from delivery_attempt
+        delivery_map: dict[str, list[tuple[pd.Timestamp, str]]] = {}
+        sub_ids = df["id"].dropna().astype(str).tolist()
+        if sub_ids:
+            from portal_core.config_loader import get_config
+
+            try:
+                cfg = get_config()
+            except RuntimeError:
+                cfg = None
+
+            delivery_query = text(
+                """
+                SELECT
+                    da.submission_id,
+                    da.archive_key,
+                    MAX(da.delivered_at) AS last_delivered_at
+                FROM delivery_attempt da
+                JOIN submission s ON s.id = da.submission_id
+                WHERE s.dashboard_user_id = :user_id
+                  AND da.status = 'delivered'
+                  AND da.delivered_at IS NOT NULL
+                GROUP BY da.submission_id, da.archive_key
+                ORDER BY last_delivered_at DESC
+                """
+            )
+            with postgres_engine.begin() as conn:
+                deliv_df = pd.read_sql_query(
+                    delivery_query, conn, params={"user_id": int(dashboard_user_id)}
+                )
+
+            for _, drow in deliv_df.iterrows():
+                sid = str(drow["submission_id"])
+                akey = str(drow["archive_key"]).strip().lower()
+                ts = pd.to_datetime(drow["last_delivered_at"])
+                acfg = cfg.get_archive_config(akey) if cfg else {}
+                label = acfg.get("label") or akey.upper()
+                delivery_map.setdefault(sid, []).append(
+                    (ts, f"{label}: {ts.strftime('%Y-%m-%d %H:%M')} UTC")
+                )
+
+        def _format_submitted(row):
+            sid = str(row["id"])
+            entries = delivery_map.get(sid, [])
+            if entries:
+                entries_sorted = sorted(entries, key=lambda x: x[0], reverse=True)
+                return "\n".join(line for _, line in entries_sorted)
+            legacy_dt = row.get("date_submitted_to_ncei")
+            if pd.notna(legacy_dt):
+                ts = pd.to_datetime(legacy_dt)
+                return f"NCEI: {ts.strftime('%Y-%m-%d %H:%M')} UTC"
+            return ""
+
+        def _last_submitted_ts(row):
+            sid = str(row["id"])
+            entries = delivery_map.get(sid, [])
+            if entries:
+                return float(max(ts for ts, _ in entries).timestamp())
+            legacy_dt = row.get("date_submitted_to_ncei")
+            if pd.notna(legacy_dt):
+                return float(pd.to_datetime(legacy_dt).timestamp())
+            return 0.0
+
+        df["date_submitted"] = df.apply(_format_submitted, axis=1)
+        df["last_submitted_ts"] = df.apply(_last_submitted_ts, axis=1)
     else:
         df = pd.DataFrame(
             columns=[
@@ -214,6 +280,8 @@ def get_submissions_with_file_lists(dashboard_user_id, metadata_url):
                 "edit",
                 "delete",
                 "submit",
+                "date_submitted",
+                "last_submitted_ts"
             ]
         )
     return df

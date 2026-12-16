@@ -284,6 +284,8 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                     "display": "flex",
                     "alignItems": "center",
                     "justifyContent": "space-between",
+                    "width": "fit-content",
+                    "maxWidth": "100%",
                     "backgroundColor": bg,
                     "border": f"1px solid {border}",
                     "borderRadius": "4px",
