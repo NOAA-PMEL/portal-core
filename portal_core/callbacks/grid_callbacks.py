@@ -265,46 +265,46 @@ def register_grid_callbacks(app, sha256sum_func, portal):
         archive_key = str(in_clicked_row.get("destination") or "ncei").strip().lower()
 
         def _banner(message, *, tone="ok"):
-        if tone == "warn":
-            bg, border, color = "rgba(252, 211, 77, 0.15)", "rgba(252, 211, 77, 0.4)", "#d97706"
-        else:
-            bg, border, color = "rgba(56, 217, 169, 0.1)", "rgba(56, 217, 169, 0.3)", "#38d9a9"
-        return html.Div(
-            [
-                html.Span(message),
-                html.Button(
-                    "✕",
-                    id="grid-notifications-close",
-                    n_clicks=0,
-                    title="Dismiss",
-                    style={
-                        "background": "transparent",
-                        "border": "none",
-                        "color": color,
-                        "cursor": "pointer",
-                        "fontSize": "14px",
-                        "lineHeight": "1",
-                        "padding": "0 0 0 12px",
-                        "opacity": "0.8",
-                    },
-                ),
-            ],
-            style={
-                "display": "flex",
-                "alignItems": "center",
-                "justifyContent": "space-between",
-                "width": "100%",
-                "backgroundColor": bg,
-                "border": f"1px solid {border}",
-                "borderRadius": "4px",
-                "color": color,
-                "padding": "6px 12px",
-                "lineHeight": "1.2",
-                "fontSize": "12px",
-                "marginBottom": "8px",
-                "fontWeight": "500",
-            },
-        )
+            if tone == "warn":
+                bg, border, color = "rgba(252, 211, 77, 0.15)", "rgba(252, 211, 77, 0.4)", "#d97706"
+            else:
+                bg, border, color = "rgba(56, 217, 169, 0.1)", "rgba(56, 217, 169, 0.3)", "#38d9a9"
+            return html.Div(
+                [
+                    html.Span(message),
+                    html.Button(
+                        "✕",
+                        id="grid-notifications-close",
+                        n_clicks=0,
+                        title="Dismiss",
+                        style={
+                            "background": "transparent",
+                            "border": "none",
+                            "color": color,
+                            "cursor": "pointer",
+                            "fontSize": "14px",
+                            "lineHeight": "1",
+                            "padding": "0 0 0 12px",
+                            "opacity": "0.8",
+                        },
+                    ),
+                ],
+                style={
+                    "display": "flex",
+                    "alignItems": "center",
+                    "justifyContent": "space-between",
+                    "width": "100%",
+                    "backgroundColor": bg,
+                    "border": f"1px solid {border}",
+                    "borderRadius": "4px",
+                    "color": color,
+                    "padding": "6px 12px",
+                    "lineHeight": "1.2",
+                    "fontSize": "12px",
+                    "marginBottom": "8px",
+                    "fontWeight": "500",
+                },
+            )
 
     @app.callback(
         [
