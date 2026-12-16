@@ -254,16 +254,47 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             return [no_update, no_update]
         submission_id = in_clicked_row.get("db_id")
         archive_key = str(in_clicked_row.get("destination") or "ncei").strip().lower()
-        warn_style = {
-            "backgroundColor": "rgba(252, 211, 77, 0.15)", "border": "1px solid rgba(252, 211, 77, 0.4)",
-            "borderRadius": "4px", "color": "#d97706", "padding": "10px 14px",
-            "fontSize": "13px", "marginBottom": "10px", "fontWeight": "500",
-        }
-        ok_style = {
-            "backgroundColor": "rgba(56, 217, 169, 0.1)", "border": "1px solid rgba(56, 217, 169, 0.3)",
-            "borderRadius": "4px", "color": "#38d9a9", "padding": "10px 14px",
-            "fontSize": "13px", "marginBottom": "10px",
-        }
+
+        def _banner(message, *, tone="ok"):
+            if tone == "warn":
+                bg, border, color = "rgba(252, 211, 77, 0.15)", "rgba(252, 211, 77, 0.4)", "#d97706"
+            else:
+                bg, border, color = "rgba(56, 217, 169, 0.1)", "rgba(56, 217, 169, 0.3)", "#38d9a9"
+            return html.Div(
+                [
+                    html.Span(message),
+                    html.Button(
+                        "✕",
+                        id="grid-notifications-close",
+                        n_clicks=0,
+                        title="Dismiss",
+                        style={
+                            "background": "transparent",
+                            "border": "none",
+                            "color": color,
+                            "cursor": "pointer",
+                            "fontSize": "14px",
+                            "lineHeight": "1",
+                            "padding": "0 0 0 12px",
+                            "opacity": "0.8",
+                        },
+                    ),
+                ],
+                style={
+                    "display": "flex",
+                    "alignItems": "center",
+                    "justifyContent": "space-between",
+                    "backgroundColor": bg,
+                    "border": f"1px solid {border}",
+                    "borderRadius": "4px",
+                    "color": color,
+                    "padding": "10px 14px",
+                    "fontSize": "13px",
+                    "marginBottom": "10px",
+                    "fontWeight": "500",
+                },
+            )
+        
         session = Session(postgres_engine)
         try:
             from portal_core.config_loader import get_config
@@ -274,7 +305,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             if archive_cfg and not archive_cfg.get("enabled", True):
                 return [
                     no_update,
-                    [html.Div(f"⚠️ Submissions to {archive_label} are not enabled yet.", style=warn_style)],
+                    [_banner(f"⚠️ Submissions to {archive_label} are not enabled yet.", tone="warn")],
                 ]
 
             user = get_or_create_current_user(session)
@@ -285,7 +316,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             data_df = get_data_files(submission_id, "data")
             supp_df = get_data_files(submission_id, "supplemental")
             if len(data_df) == 0:
-                return [no_update, [html.Div("⚠️ Data file required", style=warn_style)]]
+                return [no_update, [_banner("⚠️ Data file required", tone="warn")]]
 
             for check_df in (data_df, supp_df):
                 if not check_df.empty and "scan_status" in check_df.columns:
@@ -295,9 +326,9 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                         return [
                             no_update,
                             [
-                                html.Div(
+                                _banner(
                                     f"🛡️ All files must pass malware scanning before submission (blocked: {bad_names}).",
-                                    style=warn_style,
+                                    tone="warn",
                                 )
                             ],
                         ]
@@ -324,9 +355,9 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(
                     by="date_created", ascending=False
                 )
-                ok = html.Div(
+                ok = _banner(
                     f"📤 Queued delivery of {len(file_mappings)} file(s) to {archive_label} ({mode_note}).",
-                    style=ok_style,
+                    tone="ok",
                 )
                 return [df.to_dict("records"), [ok]]
 
@@ -336,7 +367,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
 
             if submission.oads_metadata is None:
                 session.rollback()
-                return [no_update, [html.Div("⚠️ Metadata record required", style=warn_style)]]
+                return [no_update, [_banner("⚠️ Metadata record required", style="warn")]]
 
             submission_schema = TypeAdapter(SubmissionSchema).validate_python(submission)
             submission_dir = os.path.join(UPLOAD_DIRECTORY, str(submission.id))
@@ -368,15 +399,25 @@ def register_grid_callbacks(app, sha256sum_func, portal):
 
             session.commit()
             df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(by="date_created", ascending=False)
-            return [df.to_dict("records"), [html.Div("✅ Submission Successful", style=ok_style)]]
+            return [df.to_dict("records"), [_banner("✅ Submission Successful", tone="ok")]]
         except ValueError as ve:
             session.rollback()
-            return [no_update, [html.Div(f"⚠️ {ve}", style=warn_style)]]
+            return [no_update, [_banner(f"⚠️ {ve}", tone="warn")]]
         except Exception as e:
             session.rollback()
             return [no_update, [ddk.Notification(title="Error", children=[html.P(str(e))], type="danger")]]
         finally:
             session.close()
+
+    @app.callback(
+            Output("grid-notifications", "children", allow_duplicate=True),
+            Input("grid-notifications-close", "n_clicks"),
+            prevent_initial_call=True,
+        )
+        def dismiss_grid_notification(n_clicks):
+            if not n_clicks:
+                return no_update
+            return []
 
     @app.callback(
         [
