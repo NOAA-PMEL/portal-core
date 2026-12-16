@@ -414,10 +414,10 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             Input("grid-notifications-close", "n_clicks"),
             prevent_initial_call=True,
         )
-        def dismiss_grid_notification(n_clicks):
-            if not n_clicks:
-                return no_update
-            return []
+    def dismiss_grid_notification(n_clicks):
+        if not n_clicks:
+            return no_update
+        return []
 
     @app.callback(
         [
