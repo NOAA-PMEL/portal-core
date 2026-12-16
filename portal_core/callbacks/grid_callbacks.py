@@ -12,17 +12,17 @@ import pandas as pd
 from dash import Input, Output, State, exceptions, html, no_update
 from pydantic import TypeAdapter
 from pydantic.json import pydantic_encoder
-from sqlalchemy.orm import Session
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 import portal_core.sftp.local_sftp as lsftp
-from portal_core.sftp.transport import resolve_transport_settings
+from portal_core.config_loader import get_config
 from portal_core.constants import (
     ARCHIVE_DIRECTORY, BAG_DIRECTORY, HIDDEN_BLOCK, TAR_DIRECTORY,
     UPLOAD_DIRECTORY, VISIBLE_BLOCK, metadata_url, postgres_engine,
 )
-from portal_core.config_loader import get_config
 from portal_core.models.metadata import SubmissionSchema
+from portal_core.sftp.transport import resolve_transport_settings
 from portal_core.utils import (
     app_logger as log, clone_submission, delete_submission,
     get_data_files, get_submissions_with_file_lists,
@@ -35,6 +35,48 @@ from portal_core.utils.auth_utils import (
 
 def register_grid_callbacks(app, sha256sum_func, portal):
     """Register grid interaction callbacks."""
+
+    def _banner(message, *, tone="ok"):
+        if tone == "warn":
+            bg, border, color = "rgba(252, 211, 77, 0.15)", "rgba(252, 211, 77, 0.4)", "#d97706"
+        else:
+            bg, border, color = "rgba(56, 217, 169, 0.1)", "rgba(56, 217, 169, 0.3)", "#38d9a9"
+        return html.Div(
+            [
+                html.Span(message),
+                html.Button(
+                    "✕",
+                    id="grid-notifications-close",
+                    n_clicks=0,
+                    title="Dismiss",
+                    style={
+                        "background": "transparent",
+                        "border": "none",
+                        "color": color,
+                        "cursor": "pointer",
+                        "fontSize": "14px",
+                        "lineHeight": "1",
+                        "padding": "0 0 0 12px",
+                        "opacity": "0.8",
+                    },
+                ),
+            ],
+            style={
+                "display": "flex",
+                "alignItems": "center",
+                "justifyContent": "space-between",
+                "width": "100%",
+                "backgroundColor": bg,
+                "border": f"1px solid {border}",
+                "borderRadius": "4px",
+                "color": color,
+                "padding": "6px 12px",
+                "lineHeight": "1.2",
+                "fontSize": "12px",
+                "marginBottom": "8px",
+                "fontWeight": "500",
+            },
+        )
 
     @app.callback(
         [Output("bulk-actions-bar", "style"), Output("selection-count", "children"), Output("selected-submissions", "data")],
@@ -245,66 +287,6 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 no_update,
             ]
         return [no_update] * 6
-    
-    @app.callback(
-        [
-            Output("submissions", "rowData", allow_duplicate=True),
-            Output("grid-notifications", "children", allow_duplicate=True),
-            Output("pending-delivery-store", "data", allow_duplicate=True),
-            Output("delivery-poll-interval", "disabled", allow_duplicate=True),
-            Output("delivery-poll-interval", "n_intervals", allow_duplicate=True),
-        ],
-        [Input("archive-click-store", "data")],
-        [State("dashboard-user", "data"), State("submissions", "rowData")],
-        prevent_initial_call=True,
-    )
-    def handle_archive_click(in_clicked_row, state_user, state_row_data):
-        if not in_clicked_row or not in_clicked_row.get("db_id"):
-            return [no_update, no_update]
-        submission_id = in_clicked_row.get("db_id")
-        archive_key = str(in_clicked_row.get("destination") or "ncei").strip().lower()
-
-        def _banner(message, *, tone="ok"):
-            if tone == "warn":
-                bg, border, color = "rgba(252, 211, 77, 0.15)", "rgba(252, 211, 77, 0.4)", "#d97706"
-            else:
-                bg, border, color = "rgba(56, 217, 169, 0.1)", "rgba(56, 217, 169, 0.3)", "#38d9a9"
-            return html.Div(
-                [
-                    html.Span(message),
-                    html.Button(
-                        "✕",
-                        id="grid-notifications-close",
-                        n_clicks=0,
-                        title="Dismiss",
-                        style={
-                            "background": "transparent",
-                            "border": "none",
-                            "color": color,
-                            "cursor": "pointer",
-                            "fontSize": "14px",
-                            "lineHeight": "1",
-                            "padding": "0 0 0 12px",
-                            "opacity": "0.8",
-                        },
-                    ),
-                ],
-                style={
-                    "display": "flex",
-                    "alignItems": "center",
-                    "justifyContent": "space-between",
-                    "width": "100%",
-                    "backgroundColor": bg,
-                    "border": f"1px solid {border}",
-                    "borderRadius": "4px",
-                    "color": color,
-                    "padding": "6px 12px",
-                    "lineHeight": "1.2",
-                    "fontSize": "12px",
-                    "marginBottom": "8px",
-                    "fontWeight": "500",
-                },
-            )
 
     @app.callback(
         [
