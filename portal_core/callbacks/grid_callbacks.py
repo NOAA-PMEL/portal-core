@@ -242,7 +242,13 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 no_update,
             ]
         return [no_update] * 6
-
+    
+    @app.callback(
+        [Output("submissions", "rowData", allow_duplicate=True), Output("grid-notifications", "children", allow_duplicate=True)],
+        [Input("archive-click-store", "data")],
+        [State("dashboard-user", "data"), State("submissions", "rowData")],
+        prevent_initial_call=True,
+    )
     def handle_archive_click(in_clicked_row, state_user, state_row_data):
         if not in_clicked_row or not in_clicked_row.get("db_id"):
             return [no_update, no_update]

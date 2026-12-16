@@ -357,6 +357,8 @@ def create_submission_card():
                     ),
                 ],
             ),
+            
+            html.Div(id="grid-notifications"),
 
             dag.AgGrid(
                 id="submissions",
