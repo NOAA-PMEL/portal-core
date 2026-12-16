@@ -13,12 +13,15 @@ from dash import Input, Output, State, exceptions, html, no_update
 from pydantic import TypeAdapter
 from pydantic.json import pydantic_encoder
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 
 import portal_core.sftp.local_sftp as lsftp
+from portal_core.sftp.transport import resolve_transport_settings
 from portal_core.constants import (
     ARCHIVE_DIRECTORY, BAG_DIRECTORY, HIDDEN_BLOCK, TAR_DIRECTORY,
     UPLOAD_DIRECTORY, VISIBLE_BLOCK, metadata_url, postgres_engine,
 )
+from portal_core.config_loader import get_config
 from portal_core.models.metadata import SubmissionSchema
 from portal_core.utils import (
     app_logger as log, clone_submission, delete_submission,
@@ -244,7 +247,13 @@ def register_grid_callbacks(app, sha256sum_func, portal):
         return [no_update] * 6
     
     @app.callback(
-        [Output("submissions", "rowData", allow_duplicate=True), Output("grid-notifications", "children", allow_duplicate=True)],
+        [
+            Output("submissions", "rowData", allow_duplicate=True),
+            Output("grid-notifications", "children", allow_duplicate=True),
+            Output("pending-delivery-store", "data", allow_duplicate=True),
+            Output("delivery-poll-interval", "disabled", allow_duplicate=True),
+            Output("delivery-poll-interval", "n_intervals", allow_duplicate=True),
+        ],
         [Input("archive-click-store", "data")],
         [State("dashboard-user", "data"), State("submissions", "rowData")],
         prevent_initial_call=True,
@@ -256,58 +265,77 @@ def register_grid_callbacks(app, sha256sum_func, portal):
         archive_key = str(in_clicked_row.get("destination") or "ncei").strip().lower()
 
         def _banner(message, *, tone="ok"):
-            if tone == "warn":
-                bg, border, color = "rgba(252, 211, 77, 0.15)", "rgba(252, 211, 77, 0.4)", "#d97706"
-            else:
-                bg, border, color = "rgba(56, 217, 169, 0.1)", "rgba(56, 217, 169, 0.3)", "#38d9a9"
-            return html.Div(
-                [
-                    html.Span(message),
-                    html.Button(
-                        "✕",
-                        id="grid-notifications-close",
-                        n_clicks=0,
-                        title="Dismiss",
-                        style={
-                            "background": "transparent",
-                            "border": "none",
-                            "color": color,
-                            "cursor": "pointer",
-                            "fontSize": "14px",
-                            "lineHeight": "1",
-                            "padding": "0 0 0 12px",
-                            "opacity": "0.8",
-                        },
-                    ),
-                ],
-                style={
-                    "display": "flex",
-                    "alignItems": "center",
-                    "justifyContent": "space-between",
-                    "width": "fit-content",
-                    "maxWidth": "100%",
-                    "backgroundColor": bg,
-                    "border": f"1px solid {border}",
-                    "borderRadius": "4px",
-                    "color": color,
-                    "padding": "10px 14px",
-                    "fontSize": "13px",
-                    "marginBottom": "10px",
-                    "fontWeight": "500",
-                },
-            )
-        
+        if tone == "warn":
+            bg, border, color = "rgba(252, 211, 77, 0.15)", "rgba(252, 211, 77, 0.4)", "#d97706"
+        else:
+            bg, border, color = "rgba(56, 217, 169, 0.1)", "rgba(56, 217, 169, 0.3)", "#38d9a9"
+        return html.Div(
+            [
+                html.Span(message),
+                html.Button(
+                    "✕",
+                    id="grid-notifications-close",
+                    n_clicks=0,
+                    title="Dismiss",
+                    style={
+                        "background": "transparent",
+                        "border": "none",
+                        "color": color,
+                        "cursor": "pointer",
+                        "fontSize": "14px",
+                        "lineHeight": "1",
+                        "padding": "0 0 0 12px",
+                        "opacity": "0.8",
+                    },
+                ),
+            ],
+            style={
+                "display": "flex",
+                "alignItems": "center",
+                "justifyContent": "space-between",
+                "width": "100%",
+                "backgroundColor": bg,
+                "border": f"1px solid {border}",
+                "borderRadius": "4px",
+                "color": color,
+                "padding": "6px 12px",
+                "lineHeight": "1.2",
+                "fontSize": "12px",
+                "marginBottom": "8px",
+                "fontWeight": "500",
+            },
+        )
+
+    @app.callback(
+        [
+            Output("submissions", "rowData", allow_duplicate=True),
+            Output("grid-notifications", "children", allow_duplicate=True),
+            Output("pending-delivery-store", "data", allow_duplicate=True),
+            Output("delivery-poll-interval", "disabled", allow_duplicate=True),
+            Output("delivery-poll-interval", "n_intervals", allow_duplicate=True),
+        ],
+        [Input("archive-click-store", "data")],
+        [State("dashboard-user", "data"), State("submissions", "rowData")],
+        prevent_initial_call=True,
+    )
+    def handle_archive_click(in_clicked_row, state_user, state_row_data):
+        if not in_clicked_row or not in_clicked_row.get("db_id"):
+            return [no_update, no_update, no_update, True, no_update]
+
+        submission_id = in_clicked_row.get("db_id")
+        archive_key = str(in_clicked_row.get("destination") or "ncei").strip().lower()
+
         session = Session(postgres_engine)
         try:
-            from portal_core.config_loader import get_config
-            from portal_core.sftp.transport import resolve_transport_settings
-
             archive_cfg = get_config().get_archive_config(archive_key)
             archive_label = archive_cfg.get("label") or archive_key.upper()
             if archive_cfg and not archive_cfg.get("enabled", True):
                 return [
                     no_update,
                     [_banner(f"⚠️ Submissions to {archive_label} are not enabled yet.", tone="warn")],
+                    no_update,
+                    True,
+                    no_update,
                 ]
 
             user = get_or_create_current_user(session)
@@ -318,7 +346,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             data_df = get_data_files(submission_id, "data")
             supp_df = get_data_files(submission_id, "supplemental")
             if len(data_df) == 0:
-                return [no_update, [_banner("⚠️ Data file required", tone="warn")]]
+                return [no_update, [_banner("⚠️ Data file required", tone="warn")], no_update, True, no_update]
 
             for check_df in (data_df, supp_df):
                 if not check_df.empty and "scan_status" in check_df.columns:
@@ -333,12 +361,16 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                                     tone="warn",
                                 )
                             ],
+                            no_update,
+                            True,
+                            no_update,
                         ]
 
             file_mappings = portal.prepare_archive_delivery(
                 session, submission, archive_key, archive_cfg
             )
             if file_mappings is not None:
+                # Deferred to avoid circular import with portal_core.app_factory
                 from portal_core.app_factory import celery_app
                 from portal_core.tasks import register_portal_core_tasks
 
@@ -361,7 +393,13 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                     f"📤 Queued delivery of {len(file_mappings)} file(s) to {archive_label} ({mode_note}).",
                     tone="ok",
                 )
-                return [df.to_dict("records"), [ok]]
+                pending = {
+                    "submission_id": str(submission.id),
+                    "archive_key": archive_key,
+                    "label": archive_label,
+                    "expected_count": len(file_mappings),
+                }
+                return [df.to_dict("records"), [ok], pending, False, 0]
 
             submission.date_submitted_to_ncei = datetime.now()
             submission.submitted_to_ncei = True
@@ -369,7 +407,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
 
             if submission.oads_metadata is None:
                 session.rollback()
-                return [no_update, [_banner("⚠️ Metadata record required", style="warn")]]
+                return [no_update, [_banner("⚠️ Metadata record required", tone="warn")], no_update, True, no_update]
 
             submission_schema = TypeAdapter(SubmissionSchema).validate_python(submission)
             submission_dir = os.path.join(UPLOAD_DIRECTORY, str(submission.id))
@@ -401,21 +439,21 @@ def register_grid_callbacks(app, sha256sum_func, portal):
 
             session.commit()
             df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(by="date_created", ascending=False)
-            return [df.to_dict("records"), [_banner("✅ Submission Successful", tone="ok")]]
+            return [df.to_dict("records"), [_banner("✅ Submission Successful", tone="ok")], no_update, True, no_update]
         except ValueError as ve:
             session.rollback()
-            return [no_update, [_banner(f"⚠️ {ve}", tone="warn")]]
+            return [no_update, [_banner(f"⚠️ {ve}", tone="warn")], no_update, True, no_update]
         except Exception as e:
             session.rollback()
-            return [no_update, [ddk.Notification(title="Error", children=[html.P(str(e))], type="danger")]]
+            return [no_update, [ddk.Notification(title="Error", children=[html.P(str(e))], type="danger")], no_update, True, no_update]
         finally:
             session.close()
 
     @app.callback(
-            Output("grid-notifications", "children", allow_duplicate=True),
-            Input("grid-notifications-close", "n_clicks"),
-            prevent_initial_call=True,
-        )
+        Output("grid-notifications", "children", allow_duplicate=True),
+        Input("grid-notifications-close", "n_clicks"),
+        prevent_initial_call=True,
+    )
     def dismiss_grid_notification(n_clicks):
         if not n_clicks:
             return no_update
@@ -424,49 +462,65 @@ def register_grid_callbacks(app, sha256sum_func, portal):
     @app.callback(
         [
             Output("submissions", "rowData", allow_duplicate=True),
-            Output("past-submissions", "style", allow_duplicate=True),
-            Output("submissions", "selectedRows", allow_duplicate=True),
-            Output("notifications", "children", allow_duplicate=True),
-            Output("clone-confirm-modal", "style", allow_duplicate=True),
-            Output("pending-clone-ids", "data", allow_duplicate=True),
-            Output("new-submission-ids", "data", allow_duplicate=True),
+            Output("grid-notifications", "children", allow_duplicate=True),
+            Output("pending-delivery-store", "data", allow_duplicate=True),
+            Output("delivery-poll-interval", "disabled", allow_duplicate=True),
         ],
-        [Input("clone-confirm-btn", "n_clicks")],
-        [State("pending-clone-ids", "data"), State("dashboard-user", "data")],
+        Input("delivery-poll-interval", "n_intervals"),
+        [
+            State("pending-delivery-store", "data"),
+            State("dashboard-user", "data"),
+        ],
         prevent_initial_call=True,
     )
-    def handle_confirmed_clone(n_clicks, pending_ids, state_user):
-        if not n_clicks or not pending_ids:
-            raise exceptions.PreventUpdate
-        try:
-            with Session(postgres_engine) as session:
-                user_id = get_or_create_current_user(session).id
-        except AuthenticationError:
-            raise exceptions.PreventUpdate
+    def poll_delivery_status(n_intervals, pending, user_json):
+        if not pending:
+            return no_update, no_update, None, True
 
-        cloned_count, errors, actual_new_ids = 0, [], []
-        for submission_id in pending_ids:
-            try:
-                actual_new_ids.append(str(clone_submission(submission_id, user_id, portal)))
-                cloned_count += 1
-            except Exception as e:
-                log.error(f"Error cloning submission {submission_id}: {e}")
-                errors.append(str(submission_id))
+        sub_id = str(pending["submission_id"])
+        archive_key = str(pending["archive_key"])
+        label = pending.get("label") or archive_key.upper()
+        expected_count = int(pending.get("expected_count") or 0)
 
-        if errors:
-            n = html.Div(
-                f"❌ Failed to clone: {', '.join(errors)}",
-                style={"backgroundColor": "rgba(255, 107, 107, 0.1)", "border": "1px solid rgba(255, 107, 107, 0.3)", "borderRadius": "4px", "color": "#ff6b6b", "padding": "10px 14px", "fontSize": "13px", "marginBottom": "10px", "fontWeight": "500"},
+        with postgres_engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    """
+                    SELECT filename, status, error_detail
+                    FROM delivery_attempt
+                    WHERE submission_id = :sid
+                      AND archive_key = :akey
+                    ORDER BY id DESC
+                    LIMIT :lim
+                    """
+                ),
+                {
+                    "sid": sub_id,
+                    "akey": archive_key,
+                    "lim": max(expected_count, 1),
+                },
+            ).mappings().all()
+
+        if len(rows) < max(expected_count, 1):
+            return no_update, no_update, no_update, no_update
+
+        statuses = [str(r["status"] or "").lower() for r in rows]
+        if any(s not in ("delivered", "failed") for s in statuses):
+            return no_update, no_update, no_update, no_update
+
+        failed = [r for r in rows if str(r["status"] or "").lower() == "failed"]
+        if failed:
+            detail = failed[0].get("error_detail") or "Delivery failed."
+            msg = f"⚠️ Delivery to {label} failed for {len(failed)}/{len(rows)} file(s): {detail}"
+            return no_update, [_banner(msg, tone="warn")], None, True
+
+        user_id = json.loads(user_json)["id"] if user_json else None
+        new_rows = no_update
+        if user_id and user_id != -1:
+            df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(
+                by="date_created", ascending=False
             )
-        else:
-            n = html.Div(
-                f"✅ Successfully cloned {cloned_count} submission{'s' if cloned_count != 1 else ''}. Clone(s) have been created as new submissions.",
-                style={"backgroundColor": "rgba(56, 217, 169, 0.1)", "border": "1px solid rgba(56, 217, 169, 0.3)", "borderRadius": "4px", "color": "#38d9a9", "padding": "10px 14px", "fontSize": "13px", "marginBottom": "10px"},
-            )
+            new_rows = df.to_dict("records")
 
-        df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(by="date_created", ascending=False)
-        if actual_new_ids:
-            df = pd.concat([df[df["id"].astype(str).isin(actual_new_ids)], df[~df["id"].astype(str).isin(actual_new_ids)]], ignore_index=True)
-        df["is_new"] = df["id"].astype(str).isin(actual_new_ids) if not df.empty else False
-        vis = HIDDEN_BLOCK if df.empty else VISIBLE_BLOCK
-        return (df.to_dict("records"), vis, [], [n], {"display": "none"}, [], actual_new_ids)
+        msg = f"✅ Delivered {len(rows)} file(s) to {label}."
+        return new_rows, [_banner(msg, tone="ok")], None, True

@@ -332,6 +332,14 @@ def create_submission_card():
             dcc.Store(id="selected-submissions", data=[]),
             dcc.Store(id="open-metadata-store", data=None),
             dcc.Store(id="new-submission-ids", data=[]), # used to track new submissions so the new badge can be used in the grid.
+            dcc.Store(id="pending-delivery-store", data=None),
+            dcc.Interval(
+                id="delivery-poll-interval",
+                interval=2000,
+                n_intervals=0,
+                max_intervals=30,
+                disabled=True,
+            ),
 
             # Bulk Actions Bar - appears when items are selectd
             html.Div(
