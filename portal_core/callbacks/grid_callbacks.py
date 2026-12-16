@@ -243,23 +243,34 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             ]
         return [no_update] * 6
 
-    @app.callback(
-        [Output("submissions", "rowData", allow_duplicate=True), Output("notifications", "children", allow_duplicate=True)],
-        [Input("archive-click-store", "data")],
-        [State("dashboard-user", "data"), State("submissions", "rowData")],
-        prevent_initial_call=True,
-    )
     def handle_archive_click(in_clicked_row, state_user, state_row_data):
         if not in_clicked_row or not in_clicked_row.get("db_id"):
             return [no_update, no_update]
         submission_id = in_clicked_row.get("db_id")
+        archive_key = str(in_clicked_row.get("destination") or "ncei").strip().lower()
         warn_style = {
             "backgroundColor": "rgba(252, 211, 77, 0.15)", "border": "1px solid rgba(252, 211, 77, 0.4)",
             "borderRadius": "4px", "color": "#d97706", "padding": "10px 14px",
             "fontSize": "13px", "marginBottom": "10px", "fontWeight": "500",
         }
+        ok_style = {
+            "backgroundColor": "rgba(56, 217, 169, 0.1)", "border": "1px solid rgba(56, 217, 169, 0.3)",
+            "borderRadius": "4px", "color": "#38d9a9", "padding": "10px 14px",
+            "fontSize": "13px", "marginBottom": "10px",
+        }
         session = Session(postgres_engine)
         try:
+            from portal_core.config_loader import get_config
+            from portal_core.sftp.transport import resolve_transport_settings
+
+            archive_cfg = get_config().get_archive_config(archive_key)
+            archive_label = archive_cfg.get("label") or archive_key.upper()
+            if archive_cfg and not archive_cfg.get("enabled", True):
+                return [
+                    no_update,
+                    [html.Div(f"⚠️ Submissions to {archive_label} are not enabled yet.", style=warn_style)],
+                ]
+
             user = get_or_create_current_user(session)
             user_id = user.id
             du = user.email.replace("@", "_at_")
@@ -284,6 +295,34 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                                 )
                             ],
                         ]
+
+            file_mappings = portal.prepare_archive_delivery(
+                session, submission, archive_key, archive_cfg
+            )
+            if file_mappings is not None:
+                from portal_core.app_factory import celery_app
+                from portal_core.tasks import register_portal_core_tasks
+
+                session.commit()
+                register_portal_core_tasks(celery_app)
+                celery_app.send_task(
+                    "portal_core.deliver_submission_files",
+                    kwargs={
+                        "submission_id": str(submission.id),
+                        "archive_key": archive_key,
+                        "file_mappings": file_mappings,
+                    },
+                )
+                backend, _ = resolve_transport_settings(archive_key, archive_cfg)
+                mode_note = "local archive staging" if backend == "local" else backend.upper()
+                df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(
+                    by="date_created", ascending=False
+                )
+                ok = html.Div(
+                    f"📤 Queued delivery of {len(file_mappings)} file(s) to {archive_label} ({mode_note}).",
+                    style=ok_style,
+                )
+                return [df.to_dict("records"), [ok]]
 
             submission.date_submitted_to_ncei = datetime.now()
             submission.submitted_to_ncei = True
@@ -323,11 +362,10 @@ def register_grid_callbacks(app, sha256sum_func, portal):
 
             session.commit()
             df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(by="date_created", ascending=False)
-            ok = html.Div(
-                "✅ Submission Successful",
-                style={"backgroundColor": "rgba(56, 217, 169, 0.1)", "border": "1px solid rgba(56, 217, 169, 0.3)", "borderRadius": "4px", "color": "#38d9a9", "padding": "10px 14px", "fontSize": "13px", "marginBottom": "10px"},
-            )
-            return [df.to_dict("records"), [ok]]
+            return [df.to_dict("records"), [html.Div("✅ Submission Successful", style=ok_style)]]
+        except ValueError as ve:
+            session.rollback()
+            return [no_update, [html.Div(f"⚠️ {ve}", style=warn_style)]]
         except Exception as e:
             session.rollback()
             return [no_update, [ddk.Notification(title="Error", children=[html.P(str(e))], type="danger")]]

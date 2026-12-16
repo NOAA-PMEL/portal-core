@@ -548,3 +548,33 @@ class FileSchema(BaseModel):
     mime: str
     created: datetime
     modified: datetime
+
+class DeliveryAttempt(Base):
+    """Persisted audit log of every outbound archive transfer attempt."""
+
+    __tablename__ = "delivery_attempt"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    submission_id: Mapped[str] = mapped_column(
+        String(16),
+        ForeignKey("submission.id", ondelete="CASCADE"),
+        index=True,
+    )
+    archive_key: Mapped[str] = mapped_column(String(64), index=True)
+    backend: Mapped[str] = mapped_column(String(32))
+    filename: Mapped[str] = mapped_column(String(512))
+    local_path: Mapped[str] = mapped_column(String(1024))
+    remote_path: Mapped[str] = mapped_column(String(1024))
+    endpoint: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    etag: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(32), default="pending", server_default="pending", index=True
+    )
+    attempt_count: Mapped[int] = mapped_column(
+        Integer, default=1, server_default="1"
+    )
+    error_detail: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
+    created: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
+    delivered_at: Mapped[Optional[DateTime]] = mapped_column(DateTime, nullable=True)

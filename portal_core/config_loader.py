@@ -30,8 +30,23 @@ class Config:
 
         self.ALLOW_MULTIPLE_DATA_FILES = str(data["allow_multiple_data_files_to_submit"]).strip().lower() in ['true', '1', 'yes']
 
-        # submissona archives
-        self.SUBMISSION_ARCHIVES = data.get('submission_archives', [])
+        # submission archives: sanitize UI list for /archives-config while keeping server configs private
+        raw_archives = data.get("submission_archives", []) or []
+        self.SUBMISSION_ARCHIVES = [
+            {
+                "key": item["key"],
+                "icon": item.get("icon", ""),
+                "label": item.get("label", str(item["key"]).upper()),
+                "enabled": bool(item.get("enabled", True)),
+            }
+            for item in raw_archives
+            if isinstance(item, dict) and item.get("key")
+        ]
+        self.ARCHIVE_CONFIGS = {
+            str(item["key"]).strip().lower(): dict(item)
+            for item in raw_archives
+            if isinstance(item, dict) and item.get("key")
+        }
         self.SHOW_VALIDATION_COUNTS = (
             str(data.get("show_validation_counts", False)).strip().lower()
             in ["true", "1", "yes"]
@@ -49,6 +64,9 @@ class Config:
             or default_backend
         ).strip().lower()
         self.SCANNER_SETTINGS = scan_cfg
+
+    def get_archive_config(self, archive_key: str) -> dict:
+        return dict(self.ARCHIVE_CONFIGS.get(str(archive_key or "").strip().lower(), {}))
 
 _config = None
 

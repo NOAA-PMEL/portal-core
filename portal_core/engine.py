@@ -371,6 +371,22 @@ class PortalEngine:
         Return None if this portal does not support metadata edit carry-over.
         """
         return None
+
+    def prepare_archive_delivery(
+        self,
+        session,
+        submission,
+        archive_key: str,
+        archive_config: dict[str, Any],
+    ) -> list[dict[str, str]] | None:
+        """
+        Prepare verified clean files for outbound delivery to `archive_key` and
+        return a list of mapping dicts:
+            [{"local_path": "...", "remote_path": "...", "expected_sha256": "..."}]
+        Return None to fall back to portal_core's default OADS BagIt flow.
+        Raise ValueError with a user-facing message if domain requirements are missing.
+        """
+        return None
     
     # -------------------------------------------------------------------------
     # Diagnostics

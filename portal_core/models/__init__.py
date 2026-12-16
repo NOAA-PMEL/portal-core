@@ -17,6 +17,7 @@ from portal_core.models.metadata import (
     File,
     FileCategory,
     FileScanStatus,
+    DeliveryAttempt,
     PersonOrganization,
     OadsMetadataSchema
 )
@@ -43,6 +44,7 @@ __all__ = [
     "File",
     "FileCategory",
     "FileScanStatus",
+    "DeliveryAttempt",
     "PersonOrganization",
     "OadsMetadataSchema",
     "db"
