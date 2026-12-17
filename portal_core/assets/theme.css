@@ -95,3 +95,9 @@
 /* .nc-var-card.has-errors .nc-var-card-hd {
     background-color: rgba(42, 18, 21, 0.4) !important; /* Dark crimson header block tint */
 /* } */
+
+@keyframes portal-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
