@@ -348,6 +348,28 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                             no_update,
                         ]
 
+            # Enforce per-archive validation-error gating (fail-closed by default)
+            allow_errors = (
+                bool(archive_cfg.get("allow_validation_errors", False))
+                if archive_cfg
+                else False
+            )
+            error_count = int(submission.error_count or 0)
+            if not allow_errors and error_count > 0:
+                plural = "" if error_count == 1 else "s"
+                return [
+                    no_update,
+                    [
+                        _banner(
+                            f"⚠️ Fix {error_count} validation error{plural} before submitting to {archive_label}.",
+                            tone="warn",
+                        )
+                    ],
+                    no_update,
+                    True,
+                    no_update,
+                ]
+
             file_mappings = portal.prepare_archive_delivery(
                 session, submission, archive_key, archive_cfg
             )
