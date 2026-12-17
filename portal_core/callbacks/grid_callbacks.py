@@ -36,14 +36,43 @@ from portal_core.utils.auth_utils import (
 def register_grid_callbacks(app, sha256sum_func, portal):
     """Register grid interaction callbacks."""
 
-    def _banner(message, *, tone="ok"):
+    def _banner(message, *, tone="ok", spinner=False):
         if tone == "warn":
             bg, border, color = "rgba(252, 211, 77, 0.15)", "rgba(252, 211, 77, 0.4)", "#d97706"
+        elif tone == "queued":
+            bg, border, color = "rgba(148, 163, 184, 0.14)", "rgba(148, 163, 184, 0.4)", "#cbd5e1"
+        elif tone == "error":
+            bg, border, color = "rgba(255, 107, 107, 0.12)", "rgba(255, 107, 107, 0.4)", "#ff6b6b"
         else:
             bg, border, color = "rgba(56, 217, 169, 0.1)", "rgba(56, 217, 169, 0.3)", "#38d9a9"
+
+        content = (
+            html.Span(
+                [
+                    html.Span(
+                        style={
+                            "display": "inline-block",
+                            "width": "11px",
+                            "height": "11px",
+                            "border": "2px solid rgba(203, 213, 225, 0.35)",
+                            "borderTopColor": color,
+                            "borderRadius": "50%",
+                            "marginRight": "8px",
+                            "flexShrink": "0",
+                            "animation": "portal-spin 0.8s linear infinite",
+                        }
+                    ),
+                    html.Span(message),
+                ],
+                style={"display": "inline-flex", "alignItems": "center"},
+            )
+            if spinner
+            else html.Span(message)
+        )
+
         return html.Div(
             [
-                html.Span(message),
+                content,
                 html.Button(
                     "✕",
                     id="grid-notifications-close",
@@ -77,7 +106,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 "fontWeight": "500",
             },
         )
-
+    
     @app.callback(
         [Output("bulk-actions-bar", "style"), Output("selection-count", "children"), Output("selected-submissions", "data")],
         [Input("submissions", "selectedRows")],
@@ -348,6 +377,28 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                             no_update,
                         ]
 
+            # Enforce per-archive validation-error gating (fail-closed by default)
+            allow_errors = (
+                bool(archive_cfg.get("allow_validation_errors", False))
+                if archive_cfg
+                else False
+            )
+            error_count = int(submission.error_count or 0)
+            if not allow_errors and error_count > 0:
+                plural = "" if error_count == 1 else "s"
+                return [
+                    no_update,
+                    [
+                        _banner(
+                            f"⚠️ Fix {error_count} validation error{plural} before submitting to {archive_label}.",
+                            tone="warn",
+                        )
+                    ],
+                    no_update,
+                    True,
+                    no_update,
+                ]
+
             file_mappings = portal.prepare_archive_delivery(
                 session, submission, archive_key, archive_cfg
             )
@@ -372,8 +423,9 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                     by="date_created", ascending=False
                 )
                 ok = _banner(
-                    f"📤 Queued delivery of {len(file_mappings)} file(s) to {archive_label} ({mode_note}).",
-                    tone="ok",
+                    f"Queued delivery of {len(file_mappings)} file(s) to {archive_label} ({mode_note}).",
+                    tone="queued",
+                    spinner=True,
                 )
                 pending = {
                     "submission_id": str(submission.id),
@@ -492,9 +544,11 @@ def register_grid_callbacks(app, sha256sum_func, portal):
 
         failed = [r for r in rows if str(r["status"] or "").lower() == "failed"]
         if failed:
-            detail = failed[0].get("error_detail") or "Delivery failed."
-            msg = f"⚠️ Delivery to {label} failed for {len(failed)}/{len(rows)} file(s): {detail}"
-            return no_update, [_banner(msg, tone="warn")], None, True
+            msg = (
+                f"⚠️ Delivery to {label} failed for {len(failed)}/{len(rows)} file(s). "
+                f"Please try again later or contact support (ref: {sub_id})."
+            )
+            return no_update, [_banner(msg, tone="error")], None, True
 
         user_id = json.loads(user_json)["id"] if user_json else None
         new_rows = no_update
