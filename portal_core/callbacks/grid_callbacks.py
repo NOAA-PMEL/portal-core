@@ -32,6 +32,8 @@ from portal_core.utils.auth_utils import (
     get_or_create_current_user, require_submission_access,
 )
 
+_SIDECAR_SUFFIXES = (".sha256", ".sha256sum", ".md5", ".sig")
+_SIDECAR_NAMES = {"manifest.json", "sha256sum.txt", "checksums.txt"}
 
 def register_grid_callbacks(app, sha256sum_func, portal):
     """Register grid interaction callbacks."""
@@ -314,6 +316,26 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             ]
         return [no_update] * 6
 
+    def _extract_user_files(items):
+        user_files = []
+        for item in items or []:
+            raw_name = (
+                item.get("filename") or item.get("remote_filename") or item.get("local_path")
+                if isinstance(item, dict)
+                else item
+            )
+            base_name = str(raw_name or "").strip().rsplit("/", 1)[-1]
+            lower_name = base_name.lower()
+            if (
+                not base_name
+                or lower_name in _SIDECAR_NAMES
+                or lower_name.endswith(_SIDECAR_SUFFIXES)
+            ):
+                continue
+            if base_name not in user_files:
+                user_files.append(base_name)
+        return user_files
+
     @app.callback(
         [
             Output("submissions", "rowData", allow_duplicate=True),
@@ -419,11 +441,15 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(
                     by="date_created", ascending=False
                 )
-                ok = _banner(
-                    f"Queued delivery of {len(file_mappings)} file(s) to {archive_label} ({mode_note}).",
-                    tone="queued",
-                    spinner=True,
-                )
+                user_files = _extract_user_files(file_mappings)
+                if len(user_files) == 1:
+                    msg = f"Queued delivery of {user_files[0]} to {archive_label} ({mode_note})."
+                elif user_files:
+                    msg = f"Queued delivery of {', '.join(user_files)} to {archive_label} ({mode_note})."
+                else:
+                    msg = f"Queued delivery of submission to {archive_label} ({mode_note})."
+
+                ok = _banner(msg, tone="queued", spinner=True)
                 pending = {
                     "submission_id": str(submission.id),
                     "archive_key": archive_key,
@@ -555,23 +581,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             )
             new_rows = df.to_dict("records")
 
-        _SIDECAR_SUFFIXES = (".sha256", ".sha256sum", ".md5", ".sig")
-        _SIDECAR_NAMES = {"manifest.json", "sha256sum.txt", "checksums.txt"}
-
-        user_files = []
-        for r in rows:
-            raw_name = str(r.get("filename") or "").strip()
-            base_name = raw_name.rsplit("/", 1)[-1]
-            lower_name = base_name.lower()
-            if (
-                not base_name
-                or lower_name in _SIDECAR_NAMES
-                or lower_name.endswith(_SIDECAR_SUFFIXES)
-            ):
-                continue
-            if base_name not in user_files:
-                user_files.append(base_name)
-
+        user_files = _extract_user_files(rows)
         if len(user_files) == 1:
             msg = f"✅ Delivered {user_files[0]} to {label}."
         elif user_files:
