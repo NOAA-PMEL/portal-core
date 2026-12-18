@@ -170,7 +170,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             Output("submissions", "rowData", allow_duplicate=True),
             Output("past-submissions", "style", allow_duplicate=True),
             Output("submissions", "selectedRows", allow_duplicate=True),
-            Output("notifications", "children", allow_duplicate=True),
+            Output("grid-notifications", "children", allow_duplicate=True),  # <-- was "notifications"
             Output("delete-confirm-modal", "style", allow_duplicate=True),
             Output("current-submission", "data", allow_duplicate=True),
         ],
