@@ -17,6 +17,7 @@ from portal_core.utils.auth_utils import (
     AuthenticationError, SubmissionAccessError,
     get_or_create_current_user, require_submission_access,
 )
+from portal_core.utils.file_display_utils import build_banner
 
 
 def register_wizard_callbacks(app):
@@ -246,6 +247,7 @@ def register_wizard_callbacks(app):
             Output("past-submissions", "style", allow_duplicate=True),
             Output("current-submission", "data", allow_duplicate=True),
             Output("notifications", "children", allow_duplicate=True),
+            Output("grid-notifications", "children", allow_duplicate=True),
         ],
         Input("btn-start-submission", "n_clicks"),
         [State("current-submission", "data"), State("dashboard-user", "data"), State("new-submission-ids", "data")],
@@ -253,7 +255,7 @@ def register_wizard_callbacks(app):
     )
     def start_submission(n_clicks, current_submission, dashboard_user, new_ids):
         if n_clicks is None:
-            return [no_update] * 7
+            return [no_update] * 8
         try:
             with Session(postgres_engine) as session:
                 user_id = get_or_create_current_user(session).id
@@ -262,18 +264,11 @@ def register_wizard_callbacks(app):
 
         blocker = _check_wizard_scan_block(current_submission, step_filter=None)
         if blocker is not None:
-            return [no_update, no_update, no_update, no_update, no_update, no_update, [blocker]]
+            return [no_update, no_update, no_update, no_update, no_update, no_update, [blocker], no_update]
 
         df_sub = get_submissions_with_file_lists(user_id, metadata_url).sort_values(by="date_created", ascending=False)
         if not df_sub.empty:
             df_sub["is_new"] = df_sub["id"].astype(str).isin([str(i) for i in (new_ids or [])])
 
-        note = html.Div(
-            "✅ Submission successfully updated.",
-            style={
-                "backgroundColor": "rgba(56, 217, 169, 0.1)", "border": "1px solid rgba(56, 217, 169, 0.3)",
-                "borderRadius": "4px", "color": "#38d9a9", "padding": "10px 14px",
-                "fontSize": "13px", "marginBottom": "10px",
-            },
-        )
-        return [_PANEL_CLOSED, _OVERLAY_HIDDEN, 0, df_sub.to_dict("records"), VISIBLE_BLOCK, None, note]
+        note = build_banner("✅ Submission successfully updated.", tone="ok")
+        return [_PANEL_CLOSED, _OVERLAY_HIDDEN, 0, df_sub.to_dict("records"), VISIBLE_BLOCK, None, no_update, [note]]
