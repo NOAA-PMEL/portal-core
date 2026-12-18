@@ -205,14 +205,11 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 errors.append(str(submission_id))
 
         if errors and deleted_count == 0:
-            n = html.Div(
-                f"❌ Failed to delete: {', '.join(errors)}",
-                style={"backgroundColor": "rgba(255, 107, 107, 0.1)", "border": "1px solid rgba(255, 107, 107, 0.3)", "borderRadius": "4px", "color": "#ff6b6b", "padding": "10px 14px", "fontSize": "13px", "marginBottom": "10px"},
-            )
+            n = _banner(f"❌ Failed to delete: {', '.join(errors)}", tone="error")
         else:
-            n = html.Div(
+            n = _banner(
                 f"✅ Successfully deleted {deleted_count} submission{'s' if deleted_count != 1 else ''}",
-                style={"backgroundColor": "rgba(56, 217, 169, 0.1)", "border": "1px solid rgba(56, 217, 169, 0.3)", "borderRadius": "4px", "color": "#38d9a9", "padding": "10px 14px", "fontSize": "13px", "marginBottom": "10px"},
+                tone="ok",
             )
 
         df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(by="date_created", ascending=False)
@@ -267,7 +264,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 status = str(clicked_rows.iloc[-1]["scan_status"] or "clean")
                 if status in ("pending_scan", "scanning"):
                     msg = html.Div(
-                        f"⏳ '{filename}' is still undergoing malware scanning — preview will unlock once clean.",
+                        f"'{filename}' is still undergoing malware scanning. Preview will unlock once clean.",
                         style={
                             "backgroundColor": "rgba(252, 211, 77, 0.15)",
                             "border": "1px solid rgba(252, 211, 77, 0.4)",
@@ -558,5 +555,28 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             )
             new_rows = df.to_dict("records")
 
-        msg = f"✅ Delivered {len(rows)} file(s) to {label}."
+        _SIDECAR_SUFFIXES = (".sha256", ".sha256sum", ".md5", ".sig")
+        _SIDECAR_NAMES = {"manifest.json", "sha256sum.txt", "checksums.txt"}
+
+        user_files = []
+        for r in rows:
+            raw_name = str(r.get("filename") or "").strip()
+            base_name = raw_name.rsplit("/", 1)[-1]
+            lower_name = base_name.lower()
+            if (
+                not base_name
+                or lower_name in _SIDECAR_NAMES
+                or lower_name.endswith(_SIDECAR_SUFFIXES)
+            ):
+                continue
+            if base_name not in user_files:
+                user_files.append(base_name)
+
+        if len(user_files) == 1:
+            msg = f"✅ Delivered {user_files[0]} to {label}."
+        elif user_files:
+            msg = f"✅ Delivered {', '.join(user_files)} to {label}."
+        else:
+            msg = f"✅ Submission was delivered to {label}."
+
         return new_rows, [_banner(msg, tone="ok")], None, True

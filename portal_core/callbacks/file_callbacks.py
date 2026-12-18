@@ -225,8 +225,31 @@ def register_file_callbacks(app, save_file_func, archive_file_func):
         )
         scan_banner = (
             html.Div(
-                "⏳ Running security scan on uploaded file before parsing metadata…",
-                style={"color": "#f7b44f", "fontSize": "12px", "marginTop": "8px"},
+                [
+                    html.Span(
+                        style={
+                            "display": "inline-block",
+                            "width": "11px",
+                            "height": "11px",
+                            "border": "2px solid rgba(247, 180, 79, 0.3)",
+                            "borderTopColor": "#f7b44f",
+                            "borderRadius": "50%",
+                            "marginRight": "8px",
+                            "flexShrink": "0",
+                            "animation": "portal-spin 0.8s linear infinite",
+                        }
+                    ),
+                    html.Span(
+                        "Running security scan on uploaded file before parsing metadata…"
+                    ),
+                ],
+                style={
+                    "display": "inline-flex",
+                    "alignItems": "center",
+                    "color": "#f7b44f",
+                    "fontSize": "12px",
+                    "marginTop": "8px",
+                },
             )
             if queued_any
             else no_update
