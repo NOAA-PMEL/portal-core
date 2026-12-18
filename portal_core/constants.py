@@ -29,6 +29,10 @@ CLAMAV_DB_DIR = os.environ.get(
     "CLAMAV_DB_DIR", str(_mount_parent / "clamav-db")
 )
 
+CLAMAV_CERTS_DIR = os.environ.get(
+    "CVD_CERTS_DIR", str(_mount_parent / "clamav-certs")
+)
+
 # Ensure all portal runtime directories exist on startup for every app
 for _dir_path in (
     UPLOAD_DIRECTORY,
@@ -38,6 +42,7 @@ for _dir_path in (
     INCOMING_RAW_DIRECTORY,
     QUARANTINE_DIRECTORY,
     CLAMAV_DB_DIR,
+    CLAMAV_CERTS_DIR
 ):
     if _dir_path:
         try:
