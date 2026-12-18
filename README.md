@@ -129,7 +129,8 @@ Under the **Settings -> Environment Variables**, add everything the app reads vi
 | `ARCHIVE_DIRECTORY` | You | Path under the persistent mount |
 | `BAG_DIRECTORY` | You | Path under the persistent mount |
 | `TAR_DIRECTORY` | You | Path under the persistent mount |
-| `NCEI_<keys>` | You | **TODO** Will need to be implemented when this submission feature is implemented (see sftp folder) |
+| `SCANNER_BACKEND` | You | Malware scanner mode (`disabled`, `workspace`, `clamav`, or `guardduty_s3`). See [Malware Scanning](#malware-scanning). |
+| `<PREFIX>_*` | You | Per-archive transfer settings/secrets (e.g. `PMEL_TEST_SFTP_KEY`). See [External Archive Transfers](#external-archive-transfers). |
 
 Never commit these values. Keys, passwords, paths should be saved as environment variables.
 
@@ -523,7 +524,78 @@ submission_archives:
     enabled: true
 ```
 
-All keys are required except `submission_archives`. A missing key raises `KeyError` at startup.
+### External Archive Transfers
+
+Non-secret target definitions live under `submission_archives` in `config.yaml`. Secrets live strictly in environment variables prefixed with `transport.env_prefix` (or the uppercased `key` if `env_prefix` is omitted).
+
+#### 1. `config.yaml` example
+
+```yaml
+submission_archives:
+  - key: pmel_test
+    icon: "🧪"
+    label: "PMEL SFTP (Dev Test)"
+    enabled: true
+    allow_validation_errors: true   # true for dev/test; false for production archives
+    transport:
+      backend: sftp                 # local | sftp | s3
+      env_prefix: PMEL_TEST         # reads PMEL_TEST_* env vars
+      host: sftp.pmel.noaa.gov
+      port: 22
+      base_dir: /data/ocean_sites/app_testing
+      atomic_rename: true
+```
+
+- `allow_validation_errors` blocks red validation errors when set to `false` (checked after malware scanning; exports/downloads remain unblocked).
+- `backend` can be overridden anytime via `<PREFIX>_BACKEND`.
+
+#### 2. Environment variables (`<PREFIX>_*`)
+
+| Backend | Variable | Notes |
+|---|---|---|
+| All | `<PREFIX>_BACKEND` | `local`, `sftp`, or `s3` (overrides `config.yaml`) |
+| `local` | `<PREFIX>_LOCAL_DIR` | Staging directory (default: `<ARCHIVE_DIRECTORY>/<archive_key>`) |
+| `sftp` | `<PREFIX>_SFTP_HOST` | Remote hostname |
+| `sftp` | `<PREFIX>_SFTP_PORT` | Default: `22` |
+| `sftp` | `<PREFIX>_SFTP_USER` | SSH/SFTP username |
+| `sftp` | `<PREFIX>_SFTP_KEY` | Inline private key (recommended for Dash Enterprise) |
+| `sftp` | `<PREFIX>_SFTP_KEY_PATH` | Path to private key file on disk (alternative to inline key) |
+| `sftp` | `<PREFIX>_SFTP_KEY_PASSPHRASE` | Optional passphrase for encrypted private key |
+| `sftp` | `<PREFIX>_SFTP_HOST_KEY` | Pinned SSH host key (falls back to `SFTP_HOST_KEY`) |
+| `sftp` | `<PREFIX>_SFTP_KNOWN_HOSTS_PATH` | Optional `known_hosts` file path |
+| `sftp` | `<PREFIX>_SFTP_PASSWORD` | Optional password auth (prefer key auth) |
+| `sftp` | `<PREFIX>_SFTP_BASE_DIR` | Remote destination directory |
+| `sftp` | `<PREFIX>_ATOMIC_RENAME` | `true` (default) uploads as `.part` then renames atomically |
+| `s3` / R2 | `<PREFIX>_S3_BUCKET` | Target bucket name |
+| `s3` / R2 | `<PREFIX>_S3_PREFIX` | Optional object key prefix |
+| `s3` / R2 | `<PREFIX>_S3_ENDPOINT_URL` | Custom endpoint (required for Cloudflare R2 / MinIO) |
+| `s3` / R2 | `<PREFIX>_S3_REGION` | Region (falls back to `AWS_REGION`) |
+| `s3` / R2 | `<PREFIX>_S3_ACCESS_KEY_ID` | Falls back to `AWS_ACCESS_KEY_ID` |
+| `s3` / R2 | `<PREFIX>_S3_SECRET_ACCESS_KEY` | Falls back to `AWS_SECRET_ACCESS_KEY` |
+
+---
+
+### Malware Scanning
+
+Uploaded files enter `incoming/raw` and are never exposed to the grid, parser, previewer, or archive exporters until promoted to `clean/safe`. Threats move to `quarantine` (`0600`). Scan errors fail closed and remove the raw staged file.
+
+Set `SCANNER_BACKEND` in Dash Enterprise **Settings -> Environment Variables** (defaults to `workspace` when `DASH_ENTERPRISE_ENV=WORKSPACE`, otherwise `clamav`):
+
+| `SCANNER_BACKEND` | Behavior | Variables |
+|---|---|---|
+| `disabled` (aliases: `none`, `off`) | Computes SHA-256 and promotes without AV scanning | None |
+| `workspace` | Simulated dev scanner (flags EICAR + `QUARANTINE_TEST_` prefix) | `WORKSPACE_SCAN_DELAY_SECONDS` (default: `0.6`) |
+| `clamav` | Streams via `clamd` socket if configured, else falls back to `clamscan` CLI | `CLAMD_HOST`, `CLAMD_PORT` (default: `3310`), `CLAMD_UNIX_SOCKET`, `CLAMAV_TIMEOUT_SECONDS` (default: `120`), `CLAMSCAN_PATH` |
+| `guardduty_s3` | Uploads to S3 staging bucket and waits for GuardDuty tag or mover promotion | `SCANNER_S3_BUCKET` (required), `SCANNER_S3_RAW_PREFIX` (default: `incoming/raw`), `SCANNER_S3_CLEAN_PREFIX` (default: `clean/safe`), `SCANNER_S3_QUARANTINE_PREFIX` (default: `quarantine`), `SCANNER_S3_ENDPOINT_URL`, `AWS_REGION`, `SCANNER_POLL_TIMEOUT_SECONDS` (default: `180`), `SCANNER_POLL_INTERVAL_SECONDS` (default: `3`), `SCANNER_GUARDDUTY_POLL_TAGS` (default: `false`) |
+
+#### ClamAV `Aptfile` note
+
+Dash Enterprise's Paketo buildpack reads `Aptfile` from the **deployed app repo root** (`my-portal/Aptfile`), not from an installed pip package. To enable `clamscan` CLI in a portal deployment, include:
+
+```text
+clamav
+clamav-freshclam
+```
 
 ---
 
