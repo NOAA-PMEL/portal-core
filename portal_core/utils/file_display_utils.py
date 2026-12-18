@@ -33,9 +33,26 @@ def _build_scan_badge(scan_status: str):
     if status in ("pending_scan", "scanning"):
         return (
             html.Span(
-                "⏳ Scanning…",
+                [
+                    html.Span(
+                        style={
+                            "display": "inline-block",
+                            "width": "10px",
+                            "height": "10px",
+                            "border": "2px solid rgba(247, 180, 79, 0.3)",
+                            "borderTopColor": "#f7b44f",
+                            "borderRadius": "50%",
+                            "marginRight": "6px",
+                            "flexShrink": "0",
+                            "animation": "portal-spin 0.8s linear infinite",
+                        }
+                    ),
+                    "Scanning…",
+                ],
                 style={
                     **base_pill,
+                    "display": "inline-flex",
+                    "alignItems": "center",
                     "color": "#f7b44f",
                     "backgroundColor": "rgba(247, 180, 79, 0.14)",
                     "border": "1px solid rgba(247, 180, 79, 0.4)",

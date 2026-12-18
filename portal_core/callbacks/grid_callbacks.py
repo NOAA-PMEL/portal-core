@@ -5,6 +5,7 @@ import shutil
 from datetime import datetime
 from distutils.dir_util import copy_tree
 from pathlib import Path
+from collections.abc import Mapping
 
 import bagit
 import dash_design_kit as ddk
@@ -32,6 +33,8 @@ from portal_core.utils.auth_utils import (
     get_or_create_current_user, require_submission_access,
 )
 
+_SIDECAR_SUFFIXES = (".sha256", ".sha256sum", ".md5", ".sig")
+_SIDECAR_NAMES = {"manifest.json", "sha256sum.txt", "checksums.txt"}
 
 def register_grid_callbacks(app, sha256sum_func, portal):
     """Register grid interaction callbacks."""
@@ -170,7 +173,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             Output("submissions", "rowData", allow_duplicate=True),
             Output("past-submissions", "style", allow_duplicate=True),
             Output("submissions", "selectedRows", allow_duplicate=True),
-            Output("notifications", "children", allow_duplicate=True),
+            Output("grid-notifications", "children", allow_duplicate=True),  # <-- was "notifications"
             Output("delete-confirm-modal", "style", allow_duplicate=True),
             Output("current-submission", "data", allow_duplicate=True),
         ],
@@ -205,14 +208,11 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 errors.append(str(submission_id))
 
         if errors and deleted_count == 0:
-            n = html.Div(
-                f"❌ Failed to delete: {', '.join(errors)}",
-                style={"backgroundColor": "rgba(255, 107, 107, 0.1)", "border": "1px solid rgba(255, 107, 107, 0.3)", "borderRadius": "4px", "color": "#ff6b6b", "padding": "10px 14px", "fontSize": "13px", "marginBottom": "10px"},
-            )
+            n = _banner(f"❌ Failed to delete: {', '.join(errors)}", tone="error")
         else:
-            n = html.Div(
+            n = _banner(
                 f"✅ Successfully deleted {deleted_count} submission{'s' if deleted_count != 1 else ''}",
-                style={"backgroundColor": "rgba(56, 217, 169, 0.1)", "border": "1px solid rgba(56, 217, 169, 0.3)", "borderRadius": "4px", "color": "#38d9a9", "padding": "10px 14px", "fontSize": "13px", "marginBottom": "10px"},
+                tone="ok",
             )
 
         df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(by="date_created", ascending=False)
@@ -267,7 +267,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 status = str(clicked_rows.iloc[-1]["scan_status"] or "clean")
                 if status in ("pending_scan", "scanning"):
                     msg = html.Div(
-                        f"⏳ '{filename}' is still undergoing malware scanning — preview will unlock once clean.",
+                        f"'{filename}' is still undergoing malware scanning. Preview will unlock once clean.",
                         style={
                             "backgroundColor": "rgba(252, 211, 77, 0.15)",
                             "border": "1px solid rgba(252, 211, 77, 0.4)",
@@ -316,6 +316,26 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 no_update,
             ]
         return [no_update] * 6
+
+    def _extract_user_files(items):
+        user_files = []
+        for item in items or []:
+            raw_name = (
+                item.get("filename") or item.get("remote_filename") or item.get("local_path")
+                if isinstance(item, Mapping)
+                else item
+            )
+            base_name = str(raw_name or "").strip().rsplit("/", 1)[-1]
+            lower_name = base_name.lower()
+            if (
+                not base_name
+                or lower_name in _SIDECAR_NAMES
+                or lower_name.endswith(_SIDECAR_SUFFIXES)
+            ):
+                continue
+            if base_name not in user_files:
+                user_files.append(base_name)
+        return user_files
 
     @app.callback(
         [
@@ -422,11 +442,15 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(
                     by="date_created", ascending=False
                 )
-                ok = _banner(
-                    f"Queued delivery of {len(file_mappings)} file(s) to {archive_label} ({mode_note}).",
-                    tone="queued",
-                    spinner=True,
-                )
+                user_files = _extract_user_files(file_mappings)
+                if len(user_files) == 1:
+                    msg = f"Queued delivery of {user_files[0]} to {archive_label} ({mode_note})."
+                elif user_files:
+                    msg = f"Queued delivery of {', '.join(user_files)} to {archive_label} ({mode_note})."
+                else:
+                    msg = f"Queued delivery of submission to {archive_label} ({mode_note})."
+
+                ok = _banner(msg, tone="queued", spinner=True)
                 pending = {
                     "submission_id": str(submission.id),
                     "archive_key": archive_key,
@@ -558,5 +582,12 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             )
             new_rows = df.to_dict("records")
 
-        msg = f"✅ Delivered {len(rows)} file(s) to {label}."
+        user_files = _extract_user_files(rows)
+        if len(user_files) == 1:
+            msg = f"✅ Delivered {user_files[0]} to {label}."
+        elif user_files:
+            msg = f"✅ Delivered {', '.join(user_files)} to {label}."
+        else:
+            msg = f"✅ Submission was delivered to {label}."
+
         return new_rows, [_banner(msg, tone="ok")], None, True
