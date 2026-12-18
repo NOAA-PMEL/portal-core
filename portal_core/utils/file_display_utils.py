@@ -262,3 +262,76 @@ def _normalize_upload(contents, filename):
     if not isinstance(contents, list):
         return [contents], [filename]
     return contents, filename
+
+
+def build_banner(message, *, tone="ok", spinner=False, close_id="grid-notifications-close"):
+    """Build a dismissible status banner for grid or top-level notification containers."""
+    if tone == "warn":
+        bg, border, color = "rgba(252, 211, 77, 0.15)", "rgba(252, 211, 77, 0.4)", "#d97706"
+    elif tone == "queued":
+        bg, border, color = "rgba(148, 163, 184, 0.14)", "rgba(148, 163, 184, 0.4)", "#cbd5e1"
+    elif tone == "error":
+        bg, border, color = "rgba(255, 107, 107, 0.12)", "rgba(255, 107, 107, 0.4)", "#ff6b6b"
+    else:
+        bg, border, color = "rgba(56, 217, 169, 0.1)", "rgba(56, 217, 169, 0.3)", "#38d9a9"
+
+    content = (
+        html.Span(
+            [
+                html.Span(
+                    style={
+                        "display": "inline-block",
+                        "width": "11px",
+                        "height": "11px",
+                        "border": "2px solid rgba(203, 213, 225, 0.35)",
+                        "borderTopColor": color,
+                        "borderRadius": "50%",
+                        "marginRight": "8px",
+                        "flexShrink": "0",
+                        "animation": "portal-spin 0.8s linear infinite",
+                    }
+                ),
+                html.Span(message),
+            ],
+            style={"display": "inline-flex", "alignItems": "center"},
+        )
+        if spinner
+        else html.Span(message)
+    )
+
+    return html.Div(
+        [
+            content,
+            html.Button(
+                "✕",
+                id=close_id,
+                n_clicks=0,
+                title="Dismiss",
+                style={
+                    "background": "transparent",
+                    "border": "none",
+                    "color": color,
+                    "cursor": "pointer",
+                    "fontSize": "14px",
+                    "lineHeight": "1",
+                    "padding": "0 0 0 12px",
+                    "opacity": "0.8",
+                },
+            ),
+        ],
+        style={
+            "display": "flex",
+            "alignItems": "center",
+            "justifyContent": "space-between",
+            "width": "100%",
+            "backgroundColor": bg,
+            "border": f"1px solid {border}",
+            "borderRadius": "4px",
+            "color": color,
+            "padding": "6px 12px",
+            "lineHeight": "1.2",
+            "fontSize": "12px",
+            "marginBottom": "8px",
+            "fontWeight": "500",
+        },
+    )

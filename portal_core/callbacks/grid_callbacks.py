@@ -32,84 +32,16 @@ from portal_core.utils.auth_utils import (
     AuthenticationError, SubmissionAccessError,
     get_or_create_current_user, require_submission_access,
 )
+from portal_core.utils.file_display_utils import build_banner
 
 _SIDECAR_SUFFIXES = (".sha256", ".sha256sum", ".md5", ".sig")
 _SIDECAR_NAMES = {"manifest.json", "sha256sum.txt", "checksums.txt"}
 
+
 def register_grid_callbacks(app, sha256sum_func, portal):
     """Register grid interaction callbacks."""
+    _banner = build_banner
 
-    def _banner(message, *, tone="ok", spinner=False):
-        if tone == "warn":
-            bg, border, color = "rgba(252, 211, 77, 0.15)", "rgba(252, 211, 77, 0.4)", "#d97706"
-        elif tone == "queued":
-            bg, border, color = "rgba(148, 163, 184, 0.14)", "rgba(148, 163, 184, 0.4)", "#cbd5e1"
-        elif tone == "error":
-            bg, border, color = "rgba(255, 107, 107, 0.12)", "rgba(255, 107, 107, 0.4)", "#ff6b6b"
-        else:
-            bg, border, color = "rgba(56, 217, 169, 0.1)", "rgba(56, 217, 169, 0.3)", "#38d9a9"
-
-        content = (
-            html.Span(
-                [
-                    html.Span(
-                        style={
-                            "display": "inline-block",
-                            "width": "11px",
-                            "height": "11px",
-                            "border": "2px solid rgba(203, 213, 225, 0.35)",
-                            "borderTopColor": color,
-                            "borderRadius": "50%",
-                            "marginRight": "8px",
-                            "flexShrink": "0",
-                            "animation": "portal-spin 0.8s linear infinite",
-                        }
-                    ),
-                    html.Span(message),
-                ],
-                style={"display": "inline-flex", "alignItems": "center"},
-            )
-            if spinner
-            else html.Span(message)
-        )
-
-        return html.Div(
-            [
-                content,
-                html.Button(
-                    "✕",
-                    id="grid-notifications-close",
-                    n_clicks=0,
-                    title="Dismiss",
-                    style={
-                        "background": "transparent",
-                        "border": "none",
-                        "color": color,
-                        "cursor": "pointer",
-                        "fontSize": "14px",
-                        "lineHeight": "1",
-                        "padding": "0 0 0 12px",
-                        "opacity": "0.8",
-                    },
-                ),
-            ],
-            style={
-                "display": "flex",
-                "alignItems": "center",
-                "justifyContent": "space-between",
-                "width": "100%",
-                "backgroundColor": bg,
-                "border": f"1px solid {border}",
-                "borderRadius": "4px",
-                "color": color,
-                "padding": "6px 12px",
-                "lineHeight": "1.2",
-                "fontSize": "12px",
-                "marginBottom": "8px",
-                "fontWeight": "500",
-            },
-        )
-    
     @app.callback(
         [Output("bulk-actions-bar", "style"), Output("selection-count", "children"), Output("selected-submissions", "data")],
         [Input("submissions", "selectedRows")],
@@ -235,7 +167,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             Output("files", "value", allow_duplicate=True),
             Output("preview-card", "style", allow_duplicate=True),
             Output("preview-plots", "children", allow_duplicate=True),
-            Output("notifications", "children", allow_duplicate=True),
+            Output("grid-notifications", "children", allow_duplicate=True),
         ],
         [Input("file-click-store", "data")],
         [State("dashboard-user", "data"), State("submissions", "rowData")],
@@ -266,31 +198,15 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             if not clicked_rows.empty:
                 status = str(clicked_rows.iloc[-1]["scan_status"] or "clean")
                 if status in ("pending_scan", "scanning"):
-                    msg = html.Div(
+                    msg = _banner(
                         f"'{filename}' is still undergoing malware scanning. Preview will unlock once clean.",
-                        style={
-                            "backgroundColor": "rgba(252, 211, 77, 0.15)",
-                            "border": "1px solid rgba(252, 211, 77, 0.4)",
-                            "borderRadius": "4px",
-                            "color": "#f7b44f",
-                            "padding": "10px 14px",
-                            "fontSize": "13px",
-                            "marginBottom": "10px",
-                        },
+                        tone="warn",
                     )
                     return [no_update, no_update, no_update, no_update, no_update, [msg]]
                 if status != "clean":
-                    msg = html.Div(
+                    msg = _banner(
                         f"🛡️ Preview blocked: '{filename}' did not pass malware scanning ({status}).",
-                        style={
-                            "backgroundColor": "rgba(255, 107, 107, 0.12)",
-                            "border": "1px solid rgba(255, 107, 107, 0.4)",
-                            "borderRadius": "4px",
-                            "color": "#ff6b6b",
-                            "padding": "10px 14px",
-                            "fontSize": "13px",
-                            "marginBottom": "10px",
-                        },
+                        tone="error",
                     )
                     return [no_update, no_update, no_update, no_update, no_update, [msg]]
 
