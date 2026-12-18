@@ -25,6 +25,27 @@ INCOMING_RAW_DIRECTORY = os.environ.get(
 QUARANTINE_DIRECTORY = os.environ.get(
     "QUARANTINE_DIRECTORY", str(_mount_parent / "quarantine")
 )
+CLAMAV_DB_DIR = os.environ.get(
+    "CLAMAV_DB_DIR", str(_mount_parent / "clamav-db")
+)
+
+# Ensure all portal runtime directories exist on startup for every app
+for _dir_path in (
+    UPLOAD_DIRECTORY,
+    ARCHIVE_DIRECTORY,
+    BAG_DIRECTORY,
+    TAR_DIRECTORY,
+    INCOMING_RAW_DIRECTORY,
+    QUARANTINE_DIRECTORY,
+    CLAMAV_DB_DIR,
+):
+    if _dir_path:
+        try:
+            Path(_dir_path).mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            logging.getLogger(__name__).warning(
+                "Could not create directory %s: %s", _dir_path, exc
+            )
 
 submissions_table = "submission"
 files_table = "file"
