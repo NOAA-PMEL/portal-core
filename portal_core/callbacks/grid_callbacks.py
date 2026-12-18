@@ -5,6 +5,7 @@ import shutil
 from datetime import datetime
 from distutils.dir_util import copy_tree
 from pathlib import Path
+from collections.abc import Mapping
 
 import bagit
 import dash_design_kit as ddk
@@ -321,7 +322,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
         for item in items or []:
             raw_name = (
                 item.get("filename") or item.get("remote_filename") or item.get("local_path")
-                if isinstance(item, dict)
+                if isinstance(item, Mapping)
                 else item
             )
             base_name = str(raw_name or "").strip().rsplit("/", 1)[-1]
