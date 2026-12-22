@@ -30,6 +30,12 @@
     align-self: center !important;
     margin-left: auto !important;
     margin-right: auto !important;
+    overflow: hidden !important;
+}
+
+#submissions .ag-root-wrapper {
+    max-width: 100% !important;
+    overflow: hidden !important;
 }
 
 #notifications:not(:empty) {
