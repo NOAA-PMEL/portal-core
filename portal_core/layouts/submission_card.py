@@ -191,8 +191,8 @@ def create_submission_card():
                     "colId": "data_files",
                     "cellRenderer": "DataFileListRenderer",
                     "autoHeight": True,
-                    "flex": 3,
-                    "minWidth": 240,
+                    "flex": 2,
+                    "minWidth": 300,
                     "filter": True,
                 },
                 {
@@ -202,8 +202,8 @@ def create_submission_card():
                     "cellRenderer": "SuppFileListRenderer",
                     "autoHeight": True,
                     "flex": 1,
-                    "minWidth": 124,
-                    "maxWidth": 195,
+                    "minWidth": 140,
+                    "maxWidth": 260,
                     "filter": True,
                     "cellStyle": {
                         "display": "flex",
@@ -251,9 +251,9 @@ def create_submission_card():
                 "headerName": "Date Submitted",
                 "filter": True,
                 "autoHeight": True,
-                "width": 250,
-                "minWidth": 225,
-                "maxWidth": 310,
+                "flex": 1,
+                "minWidth": 230,
+                "maxWidth": 380,
                 "cellRenderer": "DateSubmittedRenderer",
                 "comparator": {"function": "compareLastSubmitted"},
                 "cellStyle": {
@@ -300,8 +300,7 @@ def create_submission_card():
         id="past-submissions",
         width=100,
         children=[
-            ddk.CardHeader(title="Submissions"),
-
+    
             # --- Delete confirmation modal --------
             _bulk_modal(
                 modal_id="delete-confirm-modal",
