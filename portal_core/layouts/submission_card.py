@@ -193,7 +193,7 @@ def create_submission_card():
                     "autoHeight": True,
                     "flex": 2,
                     "minWidth": 280,
-                    "maxWidth": 420,
+                    "maxWidth": 520,
                     "filter": True,
                 },
                 {
@@ -204,7 +204,7 @@ def create_submission_card():
                     "autoHeight": True,
                     "flex": 1,
                     "minWidth": 150,
-                    "maxWidth": 240,
+                    "maxWidth": 280,
                     "filter": True,
                     "cellStyle": {
                         "display": "flex",
@@ -254,7 +254,7 @@ def create_submission_card():
                 "autoHeight": True,
                 "flex": 1,
                 "minWidth": 280,
-                "maxWidth": 360,
+                "maxWidth": 400,
                 "cellRenderer": "DateSubmittedRenderer",
                 "comparator": {"function": "compareLastSubmitted"},
                 "cellStyle": {
@@ -341,35 +341,66 @@ def create_submission_card():
                 disabled=True,
             ),
 
-            # Bulk Actions Bar - appears when items are selectd
+            # Top toolbar: "+ New Submission" + inline Bulk Actions Bar (no vertical layout shift)
             html.Div(
-                id="bulk-actions-bar",
-                style={"display": "none"},
+                id="submissions-toolbar",
+                style={
+                    "display": "flex",
+                    "alignItems": "center",
+                    "justifyContent": "flex-start",
+                    "gap": "12px",
+                    "flexWrap": "wrap",
+                    "minHeight": "38px",
+                    "marginBottom": "10px",
+                },
                 children=[
-                    html.Div(
+                    html.Button(
+                        id="new-submission",
+                        n_clicks=0,
+                        children=["+ New Submission"],
                         style={
-                            "display": "flex",
-                            "alignItems": "center",
-                            "gap": "12px",
-                            "padding": "10px 16px",
-                            "backgroundColor": _SURFACE,
-                            "border": _BORDER,
+                            "padding": "7px 16px",
+                            "fontSize": "13px",
+                            "fontWeight": 600,
+                            "letterSpacing": "0.01em",
+                            "color": "#ffffff",
+                            "backgroundColor": "#0284c7",
+                            "border": "1px solid #38bdf8",
                             "borderRadius": "6px",
-                            "marginBottom": "12px"
+                            "cursor": "pointer",
+                            "lineHeight": "1.25",
+                            "whiteSpace": "nowrap",
                         },
+                    ),
+                    html.Div(
+                        id="bulk-actions-bar",
+                        style={"display": "none"},
                         children=[
-                            html.Span(
-                                id="selection-count",
+                            html.Div(
                                 style={
-                                    "fontSize": "12px",
-                                    "fontWeight": 600,
-                                    "color": _TEXT_MUTED,
-                                    "marginRight": "4px"
+                                    "display": "flex",
+                                    "alignItems": "center",
+                                    "gap": "10px",
+                                    "padding": "4px 12px",
+                                    "backgroundColor": _SURFACE,
+                                    "border": _BORDER,
+                                    "borderRadius": "6px",
                                 },
+                                children=[
+                                    html.Span(
+                                        id="selection-count",
+                                        style={
+                                            "fontSize": "12px",
+                                            "fontWeight": 600,
+                                            "color": _TEXT_MUTED,
+                                            "marginRight": "2px",
+                                        },
+                                    ),
+                                    _action_btn("📄 Clone selected", "bulk-clone-btn", variant="teal"),
+                                    _action_btn("🗑️ Delete selected", "bulk-delete-btn", variant="red"),
+                                    _action_btn("✕ Cancel", "cancel-selection-btn", variant="ghost"),
+                                ],
                             ),
-                            _action_btn("📄 Clone selected", "bulk-clone-btn", variant="teal"),
-                            _action_btn("🗑️ Delete selected", "bulk-delete-btn", variant="red"),
-                            _action_btn("✕ Cancel", "cancel-selection-btn", variant="ghost"),
                         ],
                     ),
                 ],

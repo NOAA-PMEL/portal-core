@@ -18,13 +18,13 @@ def create_footer(app):
         width=100,
         style={
             "marginBottom": "0",
-            "padding": "6px 16px",
+            "padding": "6px 20px",
             "display": "flex",
             "flexDirection": "row",
             "alignItems": "center",
             "justifyContent": "space-between",
             "gap": "16px",
-            "flexWrap": "wrap",
+            "flexWrap": "nowrap",
             "fontSize": "12px",
             "lineHeight": "1.3",
         },
@@ -33,8 +33,9 @@ def create_footer(app):
                 style={
                     "display": "flex",
                     "alignItems": "center",
-                    "gap": "12px",
+                    "gap": "10px",
                     "flexWrap": "wrap",
+                    "minWidth": 0,
                 },
                 children=[
                     html.Img(
@@ -55,7 +56,13 @@ def create_footer(app):
                 ],
             ),
             html.Div(
-                style={"fontSize": "11px", "opacity": 0.7, "whiteSpace": "nowrap"},
+                style={
+                    "fontSize": "11px",
+                    "opacity": 0.65,
+                    "whiteSpace": "nowrap",
+                    "flexShrink": 0,
+                    "marginLeft": "auto",
+                },
                 children=[f"Version {get_config().VERSION}"],
             ),
         ],

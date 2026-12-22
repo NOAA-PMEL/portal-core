@@ -7,23 +7,6 @@ from portal_core.config_loader import get_config
 def create_wizard_layout(portal):
     """Creates the side panel wizard layout"""
     return [
-        # Button container
-        ddk.Block(
-            width=100,
-            children=[
-                html.Button(
-                    id="new-submission", 
-                    children=["+ New Submission"],
-                    style={
-                        'padding': '10px 20px',
-                        'fontSize': '16px',
-                        'cursor': 'pointer',
-                        'marginBottom': '20px'
-                    }
-                ),
-            ],
-        ),
-        
         html.Div(id="notifications"),
         dcc.Store(id='current-step', data=0),
         dcc.Store(id='newly-uploaded-data-file'), # Emitted ONLY after a primary data file passes malware scan

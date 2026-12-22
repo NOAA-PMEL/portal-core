@@ -11,7 +11,7 @@ def create_header(app):
         children=[
             ddk.Logo(
                 portal_asset_url(get_config().HEADER_LOGO),
-                style={"padding": 15},
+                style={"padding": "8px 12px", "maxHeight": "80px"},
             ),
             ddk.Title(
                 get_config().PAGE_TITLE,
@@ -62,6 +62,6 @@ def create_header(app):
                 ],
             ),
         ],
-        style={"height": "140px", "position": "relative"},
-        border_width="3",
+        style={"height": "96px", "position": "relative"},
+        border_width="2",
     )
