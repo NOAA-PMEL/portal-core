@@ -255,9 +255,7 @@ def create_submission_card():
                 "minWidth": 225,
                 "maxWidth": 310,
                 "cellRenderer": "DateSubmittedRenderer",
-                "comparator": {
-                    "function": "(a, b, nodeA, nodeB) => ((nodeA.data && nodeA.data.last_submitted_ts) || 0) - ((nodeB.data && nodeB.data.last_submitted_ts) || 0)"
-                },
+                "comparator": {"function": "compareLastSubmitted"},
                 "cellStyle": {
                     "display": "flex",
                     "alignItems": "center",
