@@ -640,3 +640,20 @@ dagcomponentfuncs.DateSubmittedRenderer = function (props) {
         })
     );
 };
+
+// ===================================================================
+// AG Grid Comparators
+// ===================================================================
+var dagfuncs = window.dashAgGridFunctions = window.dashAgGridFunctions || {};
+
+dagfuncs.compareLastSubmitted = function (valueA, valueB, nodeA, nodeB, isDescending) {
+    var tsA = (nodeA && nodeA.data && Number(nodeA.data.last_submitted_ts)) || 0;
+    var tsB = (nodeB && nodeB.data && Number(nodeB.data.last_submitted_ts)) || 0;
+
+    // Keep unsubmitted rows (0) at the bottom regardless of sort direction
+    if (tsA === 0 && tsB === 0) return 0;
+    if (tsA === 0) return isDescending ? -1 : 1;
+    if (tsB === 0) return isDescending ? 1 : -1;
+
+    return tsA - tsB;
+};
