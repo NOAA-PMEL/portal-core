@@ -25,6 +25,7 @@
     flex-direction: column !important;
     flex: 1 1 auto !important;
     min-height: 0 !important;
+    min-width: 0 !important;
     width: 100% !important;
     max-width: 1880px !important;
     align-self: center !important;
@@ -33,9 +34,12 @@
     overflow: hidden !important;
 }
 
-#submissions .ag-root-wrapper {
+#submissions,
+#submissions .ag-root-wrapper,
+#submissions .ag-root-wrapper-body,
+#submissions .ag-center-cols-clipper {
     max-width: 100% !important;
-    overflow: hidden !important;
+    min-width: 0 !important;
 }
 
 #notifications:not(:empty) {
