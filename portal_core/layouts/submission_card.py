@@ -326,17 +326,6 @@ def create_submission_card():
                 confirm_variant="teal",
             ),
 
-            # --- Submit with validation errors confirmation modal --------
-            _bulk_modal(
-                modal_id="submit-errors-confirm-modal",
-                title="Submit with validation errors?",
-                message_id="submit-errors-modal-message",
-                cancel_id="submit-errors-cancel-btn",
-                confirm_id="submit-errors-confirm-btn",
-                confirm_label="Yes, Submit Anyway",
-                confirm_variant="red",
-            ),
-
             # -- Stores ------------------
             dcc.Store(id="pending-delete-ids", data=[]),
             dcc.Store(id="pending-clone-ids", data=[]),

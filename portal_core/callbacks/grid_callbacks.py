@@ -10,7 +10,7 @@ from collections.abc import Mapping
 import bagit
 import dash_design_kit as ddk
 import pandas as pd
-from dash import Input, Output, State, exceptions, html, no_update
+from dash import Input, Output, State, exceptions, html, no_update, ctx, ALL
 from pydantic import TypeAdapter
 from pydantic.json import pydantic_encoder
 from sqlalchemy import text
@@ -288,7 +288,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                     children=[
                         html.Button(
                             "Submit Anyway",
-                            id="submit-errors-confirm-btn",
+                            id={"type": "submit-errors-confirm-btn", "index": 0},
                             n_clicks=0,
                             style={
                                 "backgroundColor": "rgba(247, 180, 79, 0.22)",
@@ -304,7 +304,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                         ),
                         html.Button(
                             "Cancel",
-                            id="submit-errors-cancel-btn",
+                            id={"type": "submit-errors-cancel-btn", "index": 0},
                             n_clicks=0,
                             style={
                                 "backgroundColor": "transparent",
@@ -332,8 +332,8 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             Output("pending-submit-payload", "data", allow_duplicate=True),
         ],
         [
-            Input("archive-click-store", "data"),
-            Input("submit-errors-confirm-btn", "n_clicks"),
+         Input("archive-click-store", "data"),
+         Input({"type": "submit-errors-confirm-btn", "index": ALL}, "n_clicks"),
         ],
         [
             State("pending-submit-payload", "data"),
@@ -343,13 +343,12 @@ def register_grid_callbacks(app, sha256sum_func, portal):
         prevent_initial_call=True,
     )
     def handle_archive_click(in_clicked_row, confirm_clicks, pending_payload, state_user, state_row_data):
-        from dash import ctx
 
         triggered = ctx.triggered_id
-        is_confirmed = triggered == "submit-errors-confirm-btn"
+        is_confirmed = isinstance(triggered, dict) and triggered.get("type") == "submit-errors-confirm-btn"
 
         if is_confirmed:
-            if not confirm_clicks or not pending_payload or not pending_payload.get("db_id"):
+            if not any(confirm_clicks or []) or not pending_payload or not pending_payload.get("db_id"):
                 return [no_update, no_update, no_update, True, no_update, no_update]
             submission_id = pending_payload["db_id"]
             archive_key = str(pending_payload.get("destination") or "ncei").strip().lower()
@@ -529,14 +528,14 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             Output("grid-notifications", "children", allow_duplicate=True),
             Output("pending-submit-payload", "data", allow_duplicate=True),
         ],
-        [Input("submit-errors-cancel-btn", "n_clicks")],
+        [Input({"type": "submit-errors-cancel-btn", "index": ALL}, "n_clicks")],
         prevent_initial_call=True,
     )
-    def cancel_submit_errors(n_clicks):
-        if not n_clicks:
+    def cancel_submit_errors(n_clicks_list):
+        if not any(n_clicks_list or []):
             return no_update, no_update
         return [], None
-    
+        
     @app.callback(
         Output("grid-notifications", "children", allow_duplicate=True),
         Input("grid-notifications-close", "n_clicks"),
