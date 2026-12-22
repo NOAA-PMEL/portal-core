@@ -44,13 +44,17 @@ def _action_btn(label, btn_id, variant="ghost"):
         n_clicks=0,
         style={
             **style,
-            "borderRadius": "4px",
+            "height": "28px",
+            "boxSizing": "border-box",
+            "display": "inline-flex",
+            "alignItems": "center",
+            "borderRadius": "5px",
             "cursor": "pointer",
             "fontSize": "12px",
             "fontWeight": "600",
-            "padding": "4px 10px",
-            "lineHeight": "1.2",
-            "letterSpacing": "0.02em",
+            "padding": "0 10px",
+            "lineHeight": "1",
+            "letterSpacing": "0.01em",
             "whiteSpace": "nowrap",
         }
     )
