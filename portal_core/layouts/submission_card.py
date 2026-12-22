@@ -192,7 +192,8 @@ def create_submission_card():
                     "cellRenderer": "DataFileListRenderer",
                     "autoHeight": True,
                     "flex": 2,
-                    "minWidth": 300,
+                    "minWidth": 280,
+                    "maxWidth": 420,
                     "filter": True,
                 },
                 {
@@ -202,8 +203,8 @@ def create_submission_card():
                     "cellRenderer": "SuppFileListRenderer",
                     "autoHeight": True,
                     "flex": 1,
-                    "minWidth": 140,
-                    "maxWidth": 260,
+                    "minWidth": 150,
+                    "maxWidth": 240,
                     "filter": True,
                     "cellStyle": {
                         "display": "flex",
@@ -252,13 +253,14 @@ def create_submission_card():
                 "filter": True,
                 "autoHeight": True,
                 "flex": 1,
-                "minWidth": 230,
-                "maxWidth": 380,
+                "minWidth": 280,
+                "maxWidth": 360,
                 "cellRenderer": "DateSubmittedRenderer",
                 "comparator": {"function": "compareLastSubmitted"},
                 "cellStyle": {
                     "display": "flex",
                     "alignItems": "center",
+                    "overflow": "hidden",
                 },
             },
             {
