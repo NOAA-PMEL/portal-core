@@ -15,69 +15,48 @@ def create_footer(app):
     
     
     return ddk.Card(
-            width=100,
-            style={
-                "margin-bottom": "10px", 
-                "padding": "10px", 
-                "display": "flex",
-                "flex-direction": "row", 
-                "align-items": "center",
-                "position": "relative",
+        width=100,
+        style={
+            "marginBottom": "0",
+            "padding": "6px 16px",
+            "display": "flex",
+            "flexDirection": "row",
+            "alignItems": "center",
+            "justifyContent": "space-between",
+            "gap": "16px",
+            "flexWrap": "wrap",
+            "fontSize": "12px",
+            "lineHeight": "1.3",
+        },
+        children=[
+            html.Div(
+                style={
+                    "display": "flex",
+                    "alignItems": "center",
+                    "gap": "12px",
+                    "flexWrap": "wrap",
                 },
-            children=[
-                ddk.Card(
-                    width=15,
-                    style={"padding": "5px"},
-                    children=[
-                        html.Img(
-                            src=portal_asset_url(
-                                get_config().FOOTER_LOGO
-                            ),
-                            style={"height": "80px", "width": "auto", "max-width": "100%"}
-                        ),
-                    ],
-                ),
-                ddk.Card(
-                    width=85,
-                    children=[
-                        html.Div(
-                            children=[
-                                dcc.Link(
-                                    get_config().FOOTER_PARENT_ORG_NAME,
-                                    href=get_config().FOOTER_PARENT_ORG_URL,
-                                ),
-                            ]
-                        ),
-                        html.Div(
-                            children=[
-                                dcc.Link(
-                                    get_config().FOOTER_ORG_NAME,
-                                    href=get_config().FOOTER_ORG_URL,
-                                ),
-                            ]
-                        ),
-                        html.Div(
-                            children=[
-                                dcc.Link(
-                                    get_config().CONTACT_EMAIL,
-                                    href=f"mailto:{get_config().CONTACT_EMAIL}",
-                                )
-                            ]
-                        ),
-                        html.Div(
-                            children=legal_elements
-                        )
-                    ],
-                ),
-                ddk.Card(
-                    width=10,
-                    children=[
-                        html.Div(
-                            style={"font-size": ".6em"},
-                            children=["Version " + str(get_config().VERSION)],
-                        )
-                    ],
-                    style={"position": "absolute", "bottom": "0"},
-                ),
-            ],
-        )
+                children=[
+                    html.Img(
+                        src=portal_asset_url(get_config().FOOTER_LOGO),
+                        style={"height": "26px", "width": "auto", "flexShrink": 0},
+                    ),
+                    dcc.Link(
+                        get_config().FOOTER_ORG_NAME,
+                        href=get_config().FOOTER_ORG_URL,
+                    ),
+                    html.Span("·", style={"opacity": 0.5}),
+                    dcc.Link(
+                        get_config().CONTACT_EMAIL,
+                        href=f"mailto:{get_config().CONTACT_EMAIL}",
+                    ),
+                    html.Span("·", style={"opacity": 0.5}),
+                    html.Span(children=legal_elements),
+                ],
+            ),
+            html.Div(
+                style={"fontSize": "11px", "opacity": 0.7, "whiteSpace": "nowrap"},
+                children=[f"Version {get_config().VERSION}"],
+            ),
+        ],
+    )

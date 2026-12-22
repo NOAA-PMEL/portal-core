@@ -25,6 +25,10 @@
     flex-direction: column !important;
     flex: 1 1 auto !important;
     min-height: 0 !important;
+    max-width: 1600px !important;
+    width: 100% !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
 }
 
 #past-submissions > *,
