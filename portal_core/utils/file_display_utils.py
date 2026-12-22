@@ -267,13 +267,24 @@ def _normalize_upload(contents, filename):
 def build_banner(message, *, tone="ok", spinner=False, close_id="grid-notifications-close"):
     """Build a dismissible status banner for grid or top-level notification containers."""
     if tone == "warn":
-        bg, border, color = "rgba(252, 211, 77, 0.15)", "rgba(252, 211, 77, 0.4)", "#d97706"
+        bg, border, color = "rgba(252, 211, 77, 0.14)", "rgba(252, 211, 77, 0.45)", "#f59e0b"
     elif tone == "queued":
         bg, border, color = "rgba(148, 163, 184, 0.14)", "rgba(148, 163, 184, 0.4)", "#cbd5e1"
     elif tone == "error":
         bg, border, color = "rgba(255, 107, 107, 0.12)", "rgba(255, 107, 107, 0.4)", "#ff6b6b"
     else:
-        bg, border, color = "rgba(56, 217, 169, 0.1)", "rgba(56, 217, 169, 0.3)", "#38d9a9"
+        bg, border, color = "rgba(56, 217, 169, 0.11)", "rgba(56, 217, 169, 0.35)", "#38d9a9"
+
+    title_attr = message if isinstance(message, str) else None
+    text_span = html.Span(
+        message,
+        title=title_attr,
+        style={
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap",
+        },
+    )
 
     content = (
         html.Span(
@@ -291,12 +302,12 @@ def build_banner(message, *, tone="ok", spinner=False, close_id="grid-notificati
                         "animation": "portal-spin 0.8s linear infinite",
                     }
                 ),
-                html.Span(message),
+                text_span,
             ],
-            style={"display": "inline-flex", "alignItems": "center"},
+            style={"display": "inline-flex", "alignItems": "center", "minWidth": 0, "overflow": "hidden"},
         )
         if spinner
-        else html.Span(message)
+        else text_span
     )
 
     return html.Div(
@@ -315,23 +326,28 @@ def build_banner(message, *, tone="ok", spinner=False, close_id="grid-notificati
                     "fontSize": "14px",
                     "lineHeight": "1",
                     "padding": "0 0 0 12px",
-                    "opacity": "0.8",
+                    "opacity": "0.85",
+                    "flexShrink": 0,
                 },
             ),
         ],
         style={
-            "display": "flex",
+            "display": "inline-flex",
             "alignItems": "center",
             "justifyContent": "space-between",
-            "width": "100%",
+            "gap": "8px",
+            "height": "36px",
+            "minWidth": "420px",
+            "maxWidth": "820px",
+            "boxSizing": "border-box",
             "backgroundColor": bg,
             "border": f"1px solid {border}",
-            "borderRadius": "4px",
+            "borderRadius": "6px",
             "color": color,
-            "padding": "6px 12px",
+            "padding": "0 12px",
             "lineHeight": "1.2",
             "fontSize": "12px",
-            "marginBottom": "8px",
+            "marginBottom": "0",
             "fontWeight": "500",
         },
     )

@@ -53,9 +53,18 @@ def register_grid_callbacks(app, sha256sum_func, portal):
         count = len(selected_rows)
         selected_ids = [row.get("id") for row in selected_rows if "id" in row]
         bar_style = {
-            "display": "flex", "alignItems": "center", "gap": "12px",
-            "padding": "12px 20px", "background": "#1e1e1e", "borderRadius": "4px",
-            "marginBottom": "12px", "border": "1px solid #555",
+            "display": "inline-flex",
+            "alignItems": "center",
+            "gap": "8px",
+            "height": "36px",
+            "minWidth": "420px",
+            "boxSizing": "border-box",
+            "padding": "0 12px",
+            "backgroundColor": "#1e2430",
+            "border": "1px solid #334155",
+            "borderRadius": "6px",
+            "marginBottom": "0",
+            "flexShrink": 0,
         }
         return (bar_style, f"{count} submission{'s' if count != 1 else ''} selected", selected_ids)
 
@@ -268,23 +277,35 @@ def register_grid_callbacks(app, sha256sum_func, portal):
     def _confirm_errors_banner(message_text):
         return html.Div(
             style={
-                "display": "flex",
+                "display": "inline-flex",
                 "alignItems": "center",
                 "justifyContent": "space-between",
                 "gap": "12px",
-                "padding": "10px 14px",
-                "marginBottom": "10px",
+                "height": "36px",
+                "minWidth": "420px",
+                "maxWidth": "820px",
+                "boxSizing": "border-box",
+                "padding": "0 12px",
+                "marginBottom": "0",
                 "borderRadius": "6px",
-                "backgroundColor": "rgba(247, 180, 79, 0.10)",
+                "backgroundColor": "rgba(247, 180, 79, 0.12)",
                 "border": "1px solid rgba(247, 180, 79, 0.55)",
                 "color": "#f7b44f",
-                "fontSize": "13px",
+                "fontSize": "12px",
                 "fontWeight": "500",
             },
             children=[
-                html.Span(f"⚠️ {message_text}"),
+                html.Span(
+                    f"⚠️ {message_text}",
+                    title=message_text,
+                    style={
+                        "overflow": "hidden",
+                        "textOverflow": "ellipsis",
+                        "whiteSpace": "nowrap",
+                    },
+                ),
                 html.Div(
-                    style={"display": "flex", "alignItems": "center", "gap": "8px", "flexShrink": 0},
+                    style={"display": "flex", "alignItems": "center", "gap": "6px", "flexShrink": 0},
                     children=[
                         html.Button(
                             "Submit Anyway",
@@ -295,9 +316,10 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                                 "border": "1px solid #f7b44f",
                                 "borderRadius": "4px",
                                 "color": "#ffd180",
-                                "padding": "4px 10px",
+                                "padding": "3px 10px",
                                 "fontSize": "12px",
                                 "fontWeight": "600",
+                                "lineHeight": "1.2",
                                 "cursor": "pointer",
                                 "whiteSpace": "nowrap",
                             },
@@ -311,8 +333,9 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                                 "border": "1px solid #666",
                                 "borderRadius": "4px",
                                 "color": "#ccc",
-                                "padding": "4px 10px",
+                                "padding": "3px 10px",
                                 "fontSize": "12px",
+                                "lineHeight": "1.2",
                                 "cursor": "pointer",
                                 "whiteSpace": "nowrap",
                             },

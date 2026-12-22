@@ -32,12 +32,17 @@
     margin-right: auto !important;
 }
 
-#grid-notifications:not(:empty) {
-    margin-bottom: 10px;
+#notifications:not(:empty) {
+    margin-bottom: 8px;
 }
 
 #new-submission:hover {
     background-color: #0369a1 !important;
+}
+
+#logout-button:hover {
+    background-color: rgba(148, 163, 184, 0.2) !important;
+    border-color: rgba(203, 213, 225, 0.5) !important;
 }
 
 #past-submissions > *,

@@ -48,8 +48,10 @@ def _action_btn(label, btn_id, variant="ghost"):
             "cursor": "pointer",
             "fontSize": "12px",
             "fontWeight": "600",
-            "padding": "6px 14px",
-            "letterSpacing": "0.02em"
+            "padding": "4px 10px",
+            "lineHeight": "1.2",
+            "letterSpacing": "0.02em",
+            "whiteSpace": "nowrap",
         }
     )
 
@@ -348,10 +350,11 @@ def create_submission_card():
                     "display": "flex",
                     "alignItems": "center",
                     "justifyContent": "flex-start",
-                    "gap": "12px",
-                    "flexWrap": "wrap",
-                    "minHeight": "38px",
+                    "gap": "10px",
+                    "flexWrap": "nowrap",
+                    "height": "36px",
                     "marginBottom": "10px",
+                    "minWidth": 0,
                 },
                 children=[
                     html.Button(
@@ -359,7 +362,11 @@ def create_submission_card():
                         n_clicks=0,
                         children=["+ New Submission"],
                         style={
-                            "padding": "7px 16px",
+                            "height": "36px",
+                            "boxSizing": "border-box",
+                            "padding": "0 16px",
+                            "display": "inline-flex",
+                            "alignItems": "center",
                             "fontSize": "13px",
                             "fontWeight": 600,
                             "letterSpacing": "0.01em",
@@ -368,45 +375,40 @@ def create_submission_card():
                             "border": "1px solid #38bdf8",
                             "borderRadius": "6px",
                             "cursor": "pointer",
-                            "lineHeight": "1.25",
                             "whiteSpace": "nowrap",
+                            "flexShrink": 0,
                         },
                     ),
                     html.Div(
                         id="bulk-actions-bar",
                         style={"display": "none"},
                         children=[
-                            html.Div(
+                            html.Span(
+                                id="selection-count",
                                 style={
-                                    "display": "flex",
-                                    "alignItems": "center",
-                                    "gap": "10px",
-                                    "padding": "4px 12px",
-                                    "backgroundColor": _SURFACE,
-                                    "border": _BORDER,
-                                    "borderRadius": "6px",
+                                    "fontSize": "12px",
+                                    "fontWeight": 600,
+                                    "color": _TEXT_MUTED,
+                                    "marginRight": "4px",
+                                    "whiteSpace": "nowrap",
                                 },
-                                children=[
-                                    html.Span(
-                                        id="selection-count",
-                                        style={
-                                            "fontSize": "12px",
-                                            "fontWeight": 600,
-                                            "color": _TEXT_MUTED,
-                                            "marginRight": "2px",
-                                        },
-                                    ),
-                                    _action_btn("📄 Clone selected", "bulk-clone-btn", variant="teal"),
-                                    _action_btn("🗑️ Delete selected", "bulk-delete-btn", variant="red"),
-                                    _action_btn("✕ Cancel", "cancel-selection-btn", variant="ghost"),
-                                ],
                             ),
+                            _action_btn("📄 Clone selected", "bulk-clone-btn", variant="teal"),
+                            _action_btn("🗑️ Delete selected", "bulk-delete-btn", variant="red"),
+                            _action_btn("✕ Cancel", "cancel-selection-btn", variant="ghost"),
                         ],
+                    ),
+                    html.Div(
+                        id="grid-notifications",
+                        style={
+                            "display": "flex",
+                            "alignItems": "center",
+                            "minWidth": 0,
+                            "flex": "0 1 auto",
+                        },
                     ),
                 ],
             ),
-
-            html.Div(id="grid-notifications"),
 
             dag.AgGrid(
                 id="submissions",

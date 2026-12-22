@@ -1,4 +1,3 @@
-import dash_design_kit as ddk
 from dash import html
 from portal_core.config_loader import get_config
 from portal_core.utils import portal_asset_url
@@ -6,36 +5,58 @@ from portal_core.utils import portal_asset_url
 
 def create_header(app):
     """Create the application header with logo, centered title, and user info."""
-    return ddk.Header(
+    return html.Header(
         id="header",
+        style={
+            "height": "82px",
+            "width": "100%",
+            "boxSizing": "border-box",
+            "padding": "0 28px",
+            "marginBottom": "12px",
+            "position": "relative",
+            "display": "flex",
+            "alignItems": "center",
+            "justifyContent": "space-between",
+            "background": "linear-gradient(180deg, #07111e 0%, #0c1929 100%)",
+            "borderBottom": "1px solid rgba(56, 189, 248, 0.2)",
+            "boxShadow": "0 2px 10px rgba(0, 0, 0, 0.35)",
+        },
         children=[
-            ddk.Logo(
-                portal_asset_url(get_config().HEADER_LOGO),
-                style={"padding": "8px 12px", "maxHeight": "80px"},
+            html.Div(
+                style={"display": "flex", "alignItems": "center", "zIndex": 1},
+                children=[
+                    html.Img(
+                        src=portal_asset_url(get_config().HEADER_LOGO),
+                        alt=get_config().PAGE_TITLE,
+                        style={
+                            "height": "54px",
+                            "width": "auto",
+                            "display": "block",
+                        },
+                    ),
+                ],
             ),
-            ddk.Title(
+            html.Div(
                 get_config().PAGE_TITLE,
                 style={
                     "position": "absolute",
                     "left": "50%",
                     "transform": "translateX(-50%)",
-                    "width": "max-content",
-                    "maxWidth": "none",
-                    "overflow": "visible",
                     "whiteSpace": "nowrap",
-                    "margin": 0,
-                    "padding": 0,
+                    "fontSize": "19px",
+                    "fontWeight": 600,
+                    "letterSpacing": "0.09em",
+                    "textTransform": "uppercase",
+                    "color": "#f1f5f9",
+                    "pointerEvents": "none",
                 },
             ),
             html.Div(
                 style={
-                    "position": "absolute",
-                    "right": "24px",
-                    "top": "50%",
-                    "transform": "translateY(-50%)",
                     "display": "flex",
                     "alignItems": "center",
-                    "gap": "16px",
+                    "gap": "14px",
+                    "zIndex": 1,
                 },
                 children=[
                     html.Div(
@@ -43,9 +64,9 @@ def create_header(app):
                         children="You are not logged in...",
                         style={
                             "textAlign": "right",
-                            "fontSize": "12px",
+                            "fontSize": "11.5px",
                             "lineHeight": "1.35",
-                            "color": "#d0d7de",
+                            "color": "#94a3b8",
                         },
                     ),
                     html.Div(
@@ -53,15 +74,25 @@ def create_header(app):
                         style={"display": "none"},
                         children=[
                             html.Button(
-                                "LOGOUT",
+                                "Log out",
                                 id="logout-button",
                                 n_clicks=0,
+                                style={
+                                    "padding": "6px 14px",
+                                    "fontSize": "12px",
+                                    "fontWeight": 600,
+                                    "letterSpacing": "0.02em",
+                                    "color": "#e2e8f0",
+                                    "backgroundColor": "rgba(148, 163, 184, 0.1)",
+                                    "border": "1px solid rgba(148, 163, 184, 0.3)",
+                                    "borderRadius": "6px",
+                                    "cursor": "pointer",
+                                    "whiteSpace": "nowrap",
+                                },
                             )
                         ],
                     ),
                 ],
             ),
         ],
-        style={"height": "96px", "position": "relative"},
-        border_width="2",
     )
