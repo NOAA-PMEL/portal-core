@@ -345,18 +345,25 @@ def register_grid_callbacks(app, sha256sum_func, portal):
     def handle_archive_click(in_clicked_row, confirm_clicks, pending_payload, state_user, state_row_data):
 
         triggered = ctx.triggered_id
-        is_confirmed = isinstance(triggered, dict) and triggered.get("type") == "submit-errors-confirm-btn"
+        is_confirmed = (
+            isinstance(triggered, dict)
+            and triggered.get("type") == "submit-errors-confirm-btn"
+        )
+        is_archive_click = triggered == "archive-click-store"
 
         if is_confirmed:
             if not any(confirm_clicks or []) or not pending_payload or not pending_payload.get("db_id"):
                 return [no_update, no_update, no_update, True, no_update, no_update]
             submission_id = pending_payload["db_id"]
             archive_key = str(pending_payload.get("destination") or "ncei").strip().lower()
-        else:
+        elif is_archive_click:
             if not in_clicked_row or not in_clicked_row.get("db_id"):
                 return [no_update, no_update, no_update, True, no_update, no_update]
             submission_id = in_clicked_row.get("db_id")
             archive_key = str(in_clicked_row.get("destination") or "ncei").strip().lower()
+        else:
+            # Ignore mount/unmount events from the ALL pattern-matching button
+            return [no_update, no_update, no_update, no_update, no_update, no_update]
 
         session = Session(postgres_engine)
         try:
@@ -527,14 +534,15 @@ def register_grid_callbacks(app, sha256sum_func, portal):
         [
             Output("grid-notifications", "children", allow_duplicate=True),
             Output("pending-submit-payload", "data", allow_duplicate=True),
+            Output("archive-click-store", "data", allow_duplicate=True),
         ],
         [Input({"type": "submit-errors-cancel-btn", "index": ALL}, "n_clicks")],
         prevent_initial_call=True,
     )
     def cancel_submit_errors(n_clicks_list):
         if not any(n_clicks_list or []):
-            return no_update, no_update
-        return [], None
+            return no_update, no_update, no_update
+        return [], None, None
         
     @app.callback(
         Output("grid-notifications", "children", allow_duplicate=True),
