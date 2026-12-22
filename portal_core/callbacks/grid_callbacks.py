@@ -273,6 +273,21 @@ def register_grid_callbacks(app, sha256sum_func, portal):
         return "allow" if bool(archive_cfg.get("allow_validation_errors", False)) else "block"
 
     def _confirm_errors_banner(message_text):
+        btn_base = {
+            "height": "24px",
+            "minHeight": "0",
+            "margin": "0",
+            "padding": "0 10px",
+            "boxSizing": "border-box",
+            "display": "inline-flex",
+            "alignItems": "center",
+            "justifyContent": "center",
+            "borderRadius": "4px",
+            "fontSize": "11.5px",
+            "lineHeight": "1",
+            "cursor": "pointer",
+            "whiteSpace": "nowrap",
+        }
         return html.Div(
             style={
                 "display": "inline-flex",
@@ -280,14 +295,13 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 "justifyContent": "space-between",
                 "gap": "12px",
                 "height": "36px",
-                "minWidth": "420px",
                 "maxWidth": "820px",
                 "boxSizing": "border-box",
-                "padding": "0 12px",
+                "padding": "0 7px 0 12px",
                 "marginBottom": "0",
                 "borderRadius": "6px",
-                "backgroundColor": "rgba(247, 180, 79, 0.12)",
-                "border": "1px solid rgba(247, 180, 79, 0.55)",
+                "backgroundColor": "rgba(247, 180, 79, 0.10)",
+                "border": "1px solid rgba(247, 180, 79, 0.42)",
                 "color": "#f7b44f",
                 "fontSize": "12px",
                 "fontWeight": "500",
@@ -303,23 +317,18 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                     },
                 ),
                 html.Div(
-                    style={"display": "flex", "alignItems": "center", "gap": "6px", "flexShrink": 0},
+                    style={"display": "inline-flex", "alignItems": "center", "gap": "6px", "flexShrink": 0},
                     children=[
                         html.Button(
                             "Submit Anyway",
                             id={"type": "submit-errors-confirm-btn", "index": 0},
                             n_clicks=0,
                             style={
-                                "backgroundColor": "rgba(247, 180, 79, 0.22)",
-                                "border": "1px solid #f7b44f",
-                                "borderRadius": "4px",
+                                **btn_base,
+                                "backgroundColor": "rgba(247, 180, 79, 0.20)",
+                                "border": "1px solid rgba(247, 180, 79, 0.75)",
                                 "color": "#ffd180",
-                                "padding": "3px 10px",
-                                "fontSize": "12px",
                                 "fontWeight": "600",
-                                "lineHeight": "1.2",
-                                "cursor": "pointer",
-                                "whiteSpace": "nowrap",
                             },
                         ),
                         html.Button(
@@ -327,15 +336,11 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                             id={"type": "submit-errors-cancel-btn", "index": 0},
                             n_clicks=0,
                             style={
-                                "backgroundColor": "transparent",
-                                "border": "1px solid #666",
-                                "borderRadius": "4px",
-                                "color": "#ccc",
-                                "padding": "3px 10px",
-                                "fontSize": "12px",
-                                "lineHeight": "1.2",
-                                "cursor": "pointer",
-                                "whiteSpace": "nowrap",
+                                **btn_base,
+                                "backgroundColor": "rgba(255, 255, 255, 0.04)",
+                                "border": "1px solid #525252",
+                                "color": "#d4d4d4",
+                                "fontWeight": "500",
                             },
                         ),
                     ],
