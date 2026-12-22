@@ -181,7 +181,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
         prevent_initial_call=True,
     )
     def handel_data_file_click(in_file_clicked, state_user, state_row_data):
-        if not in_file_clicked:
+        if not in_file_clicked or in_file_clicked.get("colId") == "supp_files":
             return [no_update] * 6
         filename = in_file_clicked.get("filename")
         submission_id = in_file_clicked.get("db_id")

@@ -81,6 +81,68 @@ def create_app(portal, config_path):
             mimetype="application/json"
     )
 
+    _INLINE_SAFE_EXTS = {
+        ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp",
+        ".txt", ".csv", ".json", ".md", ".log",
+    }
+
+    @server.route(f"{ROUTES_PREFIX}supplemental-file/<submission_id>/<filename>")
+    def serve_supplemental_file(submission_id, filename):
+        from sqlalchemy.orm import Session
+        from portal_core.constants import UPLOAD_DIRECTORY, postgres_engine
+        from portal_core.utils.auth_utils import (
+            AuthenticationError,
+            SubmissionAccessError,
+            get_or_create_current_user,
+            require_submission_access,
+        )
+        from portal_core.utils.submission_db_utils import get_data_files
+
+        safe_sub_id = os.path.basename(str(submission_id))
+        safe_name = os.path.basename(str(filename))
+        if not safe_sub_id or not safe_name or safe_name != filename:
+            flask.abort(400)
+
+        try:
+            with Session(postgres_engine) as session:
+                user = get_or_create_current_user(session)
+                require_submission_access(session, safe_sub_id, user, require_editable=False)
+        except AuthenticationError:
+            flask.abort(401)
+        except SubmissionAccessError:
+            flask.abort(403)
+        except LookupError:
+            flask.abort(404)
+
+        supp_df = get_data_files(safe_sub_id, "supplemental")
+        if supp_df.empty:
+            flask.abort(404)
+
+        matched = supp_df[supp_df["filename"] == safe_name]
+        if matched.empty:
+            flask.abort(404)
+
+        scan_status = str(matched.iloc[-1].get("scan_status") or "clean").strip().lower()
+        if scan_status != "clean":
+            flask.abort(403)
+
+        if not UPLOAD_DIRECTORY:
+            flask.abort(404)
+
+        clean_root = Path(UPLOAD_DIRECTORY).resolve()
+        target = (clean_root / safe_sub_id / safe_name).resolve()
+        if not target.is_relative_to(clean_root) or not target.is_file():
+            flask.abort(404)
+
+        as_attachment = target.suffix.lower() not in _INLINE_SAFE_EXTS
+        resp = flask.send_file(
+            target,
+            as_attachment=as_attachment,
+            download_name=safe_name,
+        )
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        return resp
+
     # Initialize extensions (database, CSRF, roles, etc)
     init_extensions(server, portal)
 
