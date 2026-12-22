@@ -339,7 +339,11 @@ dagcomponentfuncs.DataFileListRenderer = function (props) {
         );
     });
 
-    return React.createElement('div', { style: { padding: '4px 0' } }, fileItems);
+    return React.createElement(
+        'div',
+        { style: { padding: '4px 0', width: '100%', overflow: 'hidden', minWidth: 0 } },
+        fileItems
+    );
 };
 
 // ===================================================================

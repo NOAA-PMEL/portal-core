@@ -171,6 +171,7 @@ def create_submission_card():
             "filter": False,
             "suppressMenu": True,
             "suppressMovable": True,
+            "resizable": False
         },
         {
             "field": "id",
@@ -200,6 +201,7 @@ def create_submission_card():
             "cellStyle": {
                 "display": "flex",
                 "alignItems": "center",
+                "overflow": "hidden"
             },
         },
         {
@@ -244,17 +246,18 @@ def create_submission_card():
     column_defs.extend(
         [
             {
-                "field": "date_created",
-                "headerName": "Date Created",
-                "filter": True,
-                "width": 132,
-                "minWidth": 124,
-                "maxWidth": 148,
-                "cellStyle": {
-                    "display": "flex",
-                    "alignItems": "center",
-                },
-            },
+              "field": "date_created",
+              "headerName": "Date Created",
+              "filter": True,
+              "width": 152,
+              "minWidth": 144,
+              "maxWidth": 172,
+              "cellStyle": {
+                  "display": "flex",
+                  "alignItems": "center",
+                  "overflow": "hidden",
+              },
+          },
             {
                 "field": "date_submitted",
                 "headerName": "Date Submitted",

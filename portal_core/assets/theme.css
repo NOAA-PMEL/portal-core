@@ -45,32 +45,23 @@
     border-color: rgba(203, 213, 225, 0.5) !important;
 }
 
-/* Compact, high-contrast AG Grid header row */
-#submissions .ag-header {
-    background-color: #1f242d !important;
-    border-bottom: 1px solid #384152 !important;
-}
-
-#submissions .ag-header-cell-text {
-    font-size: 11.5px !important;
-    font-weight: 700 !important;
-    letter-spacing: 0.04em !important;
-    text-transform: uppercase !important;
-    color: #cbd5e1 !important;
-}
-
-#submissions .ag-header-center .ag-header-cell-label {
-    justify-content: center !important;
-}
-
-/* Keep filter icons clean until hovering a column header (unless active) */
-#submissions .ag-header-cell:not(.ag-header-cell-filtered) .ag-header-icon.ag-header-cell-menu-button {
+/* Hide filter/menu icons until hovering the header (keep active filters visible) */
+#submissions .ag-header-cell:not(.ag-header-cell-filtered) .ag-header-cell-filter-button,
+#submissions .ag-header-cell:not(.ag-header-cell-filtered) .ag-header-cell-menu-button {
     opacity: 0;
     transition: opacity 0.15s ease;
 }
 
-#submissions .ag-header-cell:hover .ag-header-icon.ag-header-cell-menu-button {
+#submissions .ag-header-cell:hover .ag-header-cell-filter-button,
+#submissions .ag-header-cell:hover .ag-header-cell-menu-button {
     opacity: 0.85;
+}
+
+/* Remove stray icon/divider artifacts in the pinned checkbox header */
+#submissions .ag-pinned-left-header .ag-header-icon,
+#submissions .ag-pinned-left-header .ag-header-cell-filter-button,
+#submissions .ag-pinned-left-header .ag-header-cell-menu-button {
+    display: none !important;
 }
 
 #past-submissions > *,
