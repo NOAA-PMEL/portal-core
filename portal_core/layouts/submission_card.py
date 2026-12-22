@@ -157,7 +157,6 @@ def _bulk_modal(modal_id, title, message_id, cancel_id, confirm_id, confirm_labe
     )
 
 def create_submission_card():
-    """Create the past submissions grid card."""
     column_defs = [
         {
             "field": "checkbox",
@@ -189,35 +188,34 @@ def create_submission_card():
             },
         },
         {
-            "headerName": "Submitted Files",
-            "children": [
-                {
-                    "headerName": "Data Files",
-                    "field": "data_files",
-                    "colId": "data_files",
-                    "cellRenderer": "DataFileListRenderer",
-                    "autoHeight": True,
-                    "flex": 2,
-                    "minWidth": 280,
-                    "maxWidth": 520,
-                    "filter": True,
-                },
-                {
-                    "headerName": "Supplemental Files",
-                    "field": "supp_files",
-                    "colId": "supp_files",
-                    "cellRenderer": "SuppFileListRenderer",
-                    "autoHeight": True,
-                    "flex": 1,
-                    "minWidth": 150,
-                    "maxWidth": 280,
-                    "filter": True,
-                    "cellStyle": {
-                        "display": "flex",
-                        "alignItems": "center",
-                    },
-                },
-            ],
+            "headerName": "Data Files",
+            "field": "data_files",
+            "colId": "data_files",
+            "cellRenderer": "DataFileListRenderer",
+            "autoHeight": True,
+            "flex": 2,
+            "minWidth": 280,
+            "maxWidth": 520,
+            "filter": True,
+            "cellStyle": {
+                "display": "flex",
+                "alignItems": "center",
+            },
+        },
+        {
+            "headerName": "Supplemental Files",
+            "field": "supp_files",
+            "colId": "supp_files",
+            "cellRenderer": "SuppFileListRenderer",
+            "autoHeight": True,
+            "flex": 1,
+            "minWidth": 155,
+            "maxWidth": 280,
+            "filter": True,
+            "cellStyle": {
+                "display": "flex",
+                "alignItems": "center",
+            },
         },
     ]
 
@@ -249,9 +247,13 @@ def create_submission_card():
                 "field": "date_created",
                 "headerName": "Date Created",
                 "filter": True,
-                "width": 115,
-                "minWidth": 100,
-                "maxWidth": 130,
+                "width": 132,
+                "minWidth": 124,
+                "maxWidth": 148,
+                "cellStyle": {
+                    "display": "flex",
+                    "alignItems": "center",
+                },
             },
             {
                 "field": "date_submitted",
@@ -272,6 +274,7 @@ def create_submission_card():
             {
                 "headerName": "Edit",
                 "field": "edit",
+                "headerClass": "ag-header-center",
                 "width": 95,
                 "maxWidth": 105,
                 "sortable": False,
@@ -288,6 +291,7 @@ def create_submission_card():
             {
                 "field": "submit",
                 "headerName": "Submit",
+                "headerClass": "ag-header-center",
                 "width": 105,
                 "maxWidth": 115,
                 "sortable": False,
@@ -422,13 +426,12 @@ def create_submission_card():
                 },
                 defaultColDef={
                     "cellRenderer": "markdown",
-                    "wrapHeaderText": True,
-                    "autoHeaderHeight": True,
                     "sortable": True,
                     "resizable": True,
                 },
                 columnSize="responsiveSizeToFit",
                 dashGridOptions={
+                    "headerHeight": 38,
                     "rowSelection": "multiple",
                     "suppressRowClickSelection": True,
                     "masterDetail": True,

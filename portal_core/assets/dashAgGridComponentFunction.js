@@ -280,7 +280,7 @@ dagcomponentfuncs.DataFileListRenderer = function (props) {
                     display: 'inline-block',
                 }
             },
-            'No supplemental files'
+            'No data file'
         );
     }
 
