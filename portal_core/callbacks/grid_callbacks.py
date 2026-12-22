@@ -260,17 +260,41 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             Output("pending-delivery-store", "data", allow_duplicate=True),
             Output("delivery-poll-interval", "disabled", allow_duplicate=True),
             Output("delivery-poll-interval", "n_intervals", allow_duplicate=True),
+            Output("submit-errors-confirm-modal", "style", allow_duplicate=True),
+            Output("submit-errors-modal-message", "children", allow_duplicate=True),
+            Output("pending-submit-payload", "data", allow_duplicate=True),
         ],
-        [Input("archive-click-store", "data")],
-        [State("dashboard-user", "data"), State("submissions", "rowData")],
+        [
+            Input("archive-click-store", "data"),
+            Input("submit-errors-confirm-btn", "n_clicks"),
+        ],
+        [
+            State("pending-submit-payload", "data"),
+            State("dashboard-user", "data"),
+            State("submissions", "rowData"),
+        ],
         prevent_initial_call=True,
     )
-    def handle_archive_click(in_clicked_row, state_user, state_row_data):
-        if not in_clicked_row or not in_clicked_row.get("db_id"):
-            return [no_update, no_update, no_update, True, no_update]
+    def handle_archive_click(in_clicked_row, confirm_clicks, pending_payload, state_user, state_row_data):
+        from dash import ctx
 
-        submission_id = in_clicked_row.get("db_id")
-        archive_key = str(in_clicked_row.get("destination") or "ncei").strip().lower()
+        hide_modal = {"display": "none"}
+        show_modal = {"display": "flex"}
+        no_modal = [no_update, no_update, no_update]
+
+        triggered = ctx.triggered_id
+        is_confirmed = triggered == "submit-errors-confirm-btn"
+
+        if is_confirmed:
+            if not pending_payload or not pending_payload.get("db_id"):
+                return [no_update, no_update, no_update, True, no_update, hide_modal, no_update, None]
+            submission_id = pending_payload["db_id"]
+            archive_key = str(pending_payload.get("destination") or "ncei").strip().lower()
+        else:
+            if not in_clicked_row or not in_clicked_row.get("db_id"):
+                return [no_update, no_update, no_update, True, no_update, *no_modal]
+            submission_id = in_clicked_row.get("db_id")
+            archive_key = str(in_clicked_row.get("destination") or "ncei").strip().lower()
 
         session = Session(postgres_engine)
         try:
@@ -283,6 +307,9 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                     no_update,
                     True,
                     no_update,
+                    hide_modal,
+                    no_update,
+                    None,
                 ]
 
             user = get_or_create_current_user(session)
@@ -293,7 +320,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             data_df = get_data_files(submission_id, "data")
             supp_df = get_data_files(submission_id, "supplemental")
             if len(data_df) == 0:
-                return [no_update, [_banner("⚠️ Data file required", tone="warn")], no_update, True, no_update]
+                return [no_update, [_banner("⚠️ Data file required", tone="warn")], no_update, True, no_update, hide_modal, no_update, None]
 
             for check_df in (data_df, supp_df):
                 if not check_df.empty and "scan_status" in check_df.columns:
@@ -311,6 +338,9 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                             no_update,
                             True,
                             no_update,
+                            hide_modal,
+                            no_update,
+                            None,
                         ]
 
             # Enforce per-archive validation-error gating (fail-closed by default)
@@ -320,7 +350,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                 else False
             )
             error_count = int(submission.error_count or 0)
-            if not allow_errors and error_count > 0:
+            if error_count > 0 and not allow_errors:
                 plural = "" if error_count == 1 else "s"
                 return [
                     no_update,
@@ -333,6 +363,27 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                     no_update,
                     True,
                     no_update,
+                    hide_modal,
+                    no_update,
+                    None,
+                ]
+
+            # Soft-warn and require confirmation when archive allows errors
+            if error_count > 0 and allow_errors and not is_confirmed:
+                plural = "" if error_count == 1 else "s"
+                msg = (
+                    f"This submission still has {error_count} validation error{plural}. "
+                    f"Submit it to {archive_label} anyway?"
+                )
+                return [
+                    no_update,
+                    no_update,
+                    no_update,
+                    True,
+                    no_update,
+                    show_modal,
+                    msg,
+                    {"db_id": str(submission.id), "destination": archive_key},
                 ]
 
             file_mappings = portal.prepare_archive_delivery(
@@ -373,7 +424,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                     "label": archive_label,
                     "expected_count": len(file_mappings),
                 }
-                return [df.to_dict("records"), [ok], pending, False, 0]
+                return [df.to_dict("records"), [ok], pending, False, 0, hide_modal, no_update, None]
 
             submission.date_submitted_to_ncei = datetime.now()
             submission.submitted_to_ncei = True
@@ -381,7 +432,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
 
             if submission.oads_metadata is None:
                 session.rollback()
-                return [no_update, [_banner("⚠️ Metadata record required", tone="warn")], no_update, True, no_update]
+                return [no_update, [_banner("⚠️ Metadata record required", tone="warn")], no_update, True, no_update, hide_modal, no_update, None]
 
             submission_schema = TypeAdapter(SubmissionSchema).validate_python(submission)
             submission_dir = os.path.join(UPLOAD_DIRECTORY, str(submission.id))
@@ -413,16 +464,27 @@ def register_grid_callbacks(app, sha256sum_func, portal):
 
             session.commit()
             df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(by="date_created", ascending=False)
-            return [df.to_dict("records"), [_banner("✅ Submission Successful", tone="ok")], no_update, True, no_update]
+            return [df.to_dict("records"), [_banner("✅ Submission Successful", tone="ok")], no_update, True, no_update, hide_modal, no_update, None]
         except ValueError as ve:
             session.rollback()
-            return [no_update, [_banner(f"⚠️ {ve}", tone="warn")], no_update, True, no_update]
+            return [no_update, [_banner(f"⚠️ {ve}", tone="warn")], no_update, True, no_update, hide_modal, no_update, None]
         except Exception as e:
             session.rollback()
-            return [no_update, [ddk.Notification(title="Error", children=[html.P(str(e))], type="danger")], no_update, True, no_update]
+            return [no_update, [ddk.Notification(title="Error", children=[html.P(str(e))], type="danger")], no_update, True, no_update, hide_modal, no_update, None]
         finally:
             session.close()
 
+    @app.callback(
+        [
+            Output("submit-errors-confirm-modal", "style", allow_duplicate=True),
+            Output("pending-submit-payload", "data", allow_duplicate=True),
+        ],
+        [Input("submit-errors-cancel-btn", "n_clicks")],
+        prevent_initial_call=True,
+    )
+    def cancel_submit_errors(_n):
+        return {"display": "none"}, None
+    
     @app.callback(
         Output("grid-notifications", "children", allow_duplicate=True),
         Input("grid-notifications-close", "n_clicks"),
