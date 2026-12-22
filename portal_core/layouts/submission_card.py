@@ -169,9 +169,9 @@ def create_submission_card():
             "lockPosition": True,
             "sortable": False,
             "filter": False,
+            "resizable": False,
             "suppressMenu": True,
             "suppressMovable": True,
-            "resizable": False
         },
         {
             "field": "id",
@@ -265,7 +265,7 @@ def create_submission_card():
                 "autoHeight": True,
                 "flex": 1,
                 "minWidth": 280,
-                "maxWidth": 400,
+                "maxWidth": 440,
                 "cellRenderer": "DateSubmittedRenderer",
                 "comparator": {"function": "compareLastSubmitted"},
                 "cellStyle": {
@@ -282,6 +282,7 @@ def create_submission_card():
                 "maxWidth": 105,
                 "sortable": False,
                 "filter": False,
+                "resizable": False,
                 "suppressMenu": True,
                 "cellRenderer": "EditDropdownButton",
                 "cellClass": "overflow-visible",
@@ -299,6 +300,7 @@ def create_submission_card():
                 "maxWidth": 115,
                 "sortable": False,
                 "filter": False,
+                "resizable": False,
                 "suppressMenu": True,
                 "cellRenderer": "SubmitDropdownButton",
                 "cellClass": "overflow-visible",
