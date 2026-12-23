@@ -44,12 +44,18 @@ def _action_btn(label, btn_id, variant="ghost"):
         n_clicks=0,
         style={
             **style,
-            "borderRadius": "4px",
+            "height": "28px",
+            "boxSizing": "border-box",
+            "display": "inline-flex",
+            "alignItems": "center",
+            "borderRadius": "5px",
             "cursor": "pointer",
             "fontSize": "12px",
             "fontWeight": "600",
-            "padding": "6px 14px",
-            "letterSpacing": "0.02em"
+            "padding": "0 10px",
+            "lineHeight": "1",
+            "letterSpacing": "0.01em",
+            "whiteSpace": "nowrap",
         }
     )
 
@@ -151,7 +157,6 @@ def _bulk_modal(modal_id, title, message_id, cancel_id, confirm_id, confirm_labe
     )
 
 def create_submission_card():
-    """Create the past submissions grid card."""
     column_defs = [
         {
             "field": "checkbox",
@@ -159,7 +164,6 @@ def create_submission_card():
             "checkboxSelection": True,
             "headerCheckboxSelection": True,
             "width": 48,
-            "maxWidth": 48,
             "pinned": "left",
             "lockPosition": True,
             "sortable": False,
@@ -171,9 +175,7 @@ def create_submission_card():
             "field": "id",
             "headerName": "Submission",
             "filter": True,
-            "width": 165,
-            "minWidth": 145,
-            "maxWidth": 185,
+            "width": 160,
             "cellRenderer": "SubmissionIdRenderer",
             "cellClass": "overflow-visible",
             "cellStyle": {
@@ -183,34 +185,34 @@ def create_submission_card():
             },
         },
         {
-            "headerName": "Submitted Files",
-            "children": [
-                {
-                    "headerName": "Data Files",
-                    "field": "data_files",
-                    "colId": "data_files",
-                    "cellRenderer": "DataFileListRenderer",
-                    "autoHeight": True,
-                    "flex": 3,
-                    "minWidth": 240,
-                    "filter": True,
-                },
-                {
-                    "headerName": "Supplemental Files",
-                    "field": "supp_files",
-                    "colId": "supp_files",
-                    "cellRenderer": "SuppFileListRenderer",
-                    "autoHeight": True,
-                    "flex": 1,
-                    "minWidth": 124,
-                    "maxWidth": 195,
-                    "filter": True,
-                    "cellStyle": {
-                        "display": "flex",
-                        "alignItems": "center",
-                    },
-                },
-            ],
+            "headerName": "Data Files",
+            "field": "data_files",
+            "colId": "data_files",
+            "cellRenderer": "DataFileListRenderer",
+            "autoHeight": True,
+            "flex": 2.2,
+            "minWidth": 260,
+            "filter": True,
+            "cellStyle": {
+                "display": "flex",
+                "alignItems": "center",
+                "overflow": "hidden",
+            },
+        },
+        {
+            "headerName": "Supplemental Files",
+            "field": "supp_files",
+            "colId": "supp_files",
+            "cellRenderer": "SuppFileListRenderer",
+            "autoHeight": True,
+            "flex": 1,
+            "minWidth": 150,
+            "filter": True,
+            "cellStyle": {
+                "display": "flex",
+                "alignItems": "center",
+                "overflow": "hidden",
+            },
         },
     ]
 
@@ -223,9 +225,7 @@ def create_submission_card():
                     "function": "params.data.error_count == null ? -1 : (params.data.error_count * 100000) + (params.data.warning_count || 0)"
                 },
                 "cellRenderer": "ValidationRenderer",
-                "width": 215,
-                "minWidth": 115,
-                "maxWidth": 245,
+                "width": 200,
                 "filter": False,
                 "cellStyle": {
                     "display": "flex",
@@ -242,30 +242,33 @@ def create_submission_card():
                 "field": "date_created",
                 "headerName": "Date Created",
                 "filter": True,
-                "width": 115,
-                "minWidth": 100,
-                "maxWidth": 130,
+                "width": 148,
+                "cellStyle": {
+                    "display": "flex",
+                    "alignItems": "center",
+                    "overflow": "hidden",
+                },
             },
             {
                 "field": "date_submitted",
                 "headerName": "Date Submitted",
                 "filter": True,
                 "autoHeight": True,
-                "width": 250,
-                "minWidth": 225,
-                "maxWidth": 310,
+                "flex": 1.6,
+                "minWidth": 275,
                 "cellRenderer": "DateSubmittedRenderer",
                 "comparator": {"function": "compareLastSubmitted"},
                 "cellStyle": {
                     "display": "flex",
                     "alignItems": "center",
+                    "overflow": "hidden",
                 },
             },
             {
                 "headerName": "Edit",
                 "field": "edit",
-                "width": 95,
-                "maxWidth": 105,
+                "headerClass": "ag-header-center",
+                "width": 92,
                 "sortable": False,
                 "filter": False,
                 "suppressMenu": True,
@@ -280,8 +283,8 @@ def create_submission_card():
             {
                 "field": "submit",
                 "headerName": "Submit",
-                "width": 105,
-                "maxWidth": 115,
+                "headerClass": "ag-header-center",
+                "width": 102,
                 "sortable": False,
                 "filter": False,
                 "suppressMenu": True,
@@ -300,8 +303,7 @@ def create_submission_card():
         id="past-submissions",
         width=100,
         children=[
-            ddk.CardHeader(title="Submissions"),
-
+    
             # --- Delete confirmation modal --------
             _bulk_modal(
                 modal_id="delete-confirm-modal",
@@ -340,22 +342,45 @@ def create_submission_card():
                 disabled=True,
             ),
 
-            # Bulk Actions Bar - appears when items are selectd
+            # Top toolbar: "+ New Submission" + inline Bulk Actions Bar (no vertical layout shift)
             html.Div(
-                id="bulk-actions-bar",
-                style={"display": "none"},
+                id="submissions-toolbar",
+                style={
+                    "display": "flex",
+                    "alignItems": "center",
+                    "justifyContent": "flex-start",
+                    "gap": "10px",
+                    "flexWrap": "nowrap",
+                    "height": "36px",
+                    "marginBottom": "10px",
+                    "minWidth": 0,
+                },
                 children=[
-                    html.Div(
+                    html.Button(
+                        id="new-submission",
+                        n_clicks=0,
+                        children=["+ New Submission"],
                         style={
-                            "display": "flex",
+                            "height": "36px",
+                            "boxSizing": "border-box",
+                            "padding": "0 16px",
+                            "display": "inline-flex",
                             "alignItems": "center",
-                            "gap": "12px",
-                            "padding": "10px 16px",
-                            "backgroundColor": _SURFACE,
-                            "border": _BORDER,
+                            "fontSize": "13px",
+                            "fontWeight": 600,
+                            "letterSpacing": "0.01em",
+                            "color": "#ffffff",
+                            "backgroundColor": "#0284c7",
+                            "border": "1px solid #38bdf8",
                             "borderRadius": "6px",
-                            "marginBottom": "12px"
+                            "cursor": "pointer",
+                            "whiteSpace": "nowrap",
+                            "flexShrink": 0,
                         },
+                    ),
+                    html.Div(
+                        id="bulk-actions-bar",
+                        style={"display": "none"},
                         children=[
                             html.Span(
                                 id="selection-count",
@@ -363,7 +388,8 @@ def create_submission_card():
                                     "fontSize": "12px",
                                     "fontWeight": 600,
                                     "color": _TEXT_MUTED,
-                                    "marginRight": "4px"
+                                    "marginRight": "4px",
+                                    "whiteSpace": "nowrap",
                                 },
                             ),
                             _action_btn("📄 Clone selected", "bulk-clone-btn", variant="teal"),
@@ -371,10 +397,17 @@ def create_submission_card():
                             _action_btn("✕ Cancel", "cancel-selection-btn", variant="ghost"),
                         ],
                     ),
+                    html.Div(
+                        id="grid-notifications",
+                        style={
+                            "display": "flex",
+                            "alignItems": "center",
+                            "minWidth": 0,
+                            "flex": "0 1 auto",
+                        },
+                    ),
                 ],
             ),
-
-            html.Div(id="grid-notifications"),
 
             dag.AgGrid(
                 id="submissions",
@@ -384,13 +417,11 @@ def create_submission_card():
                 },
                 defaultColDef={
                     "cellRenderer": "markdown",
-                    "wrapHeaderText": True,
-                    "autoHeaderHeight": True,
                     "sortable": True,
-                    "resizable": True,
+                    "resizable": False,
                 },
-                columnSize="responsiveSizeToFit",
                 dashGridOptions={
+                    "headerHeight": 38,
                     "rowSelection": "multiple",
                     "suppressRowClickSelection": True,
                     "masterDetail": True,

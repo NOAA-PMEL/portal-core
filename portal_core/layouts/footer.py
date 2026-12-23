@@ -14,70 +14,65 @@ def create_footer(app):
         legal_elements.append(dcc.Link(link["text"], href=link["url"]))
     
     
-    return ddk.Card(
-            width=100,
-            style={
-                "margin-bottom": "10px", 
-                "padding": "10px", 
-                "display": "flex",
-                "flex-direction": "row", 
-                "align-items": "center",
-                "position": "relative",
+    return html.Footer(
+        style={
+            "width": "100%",
+            "boxSizing": "border-box",
+            "marginTop": "8px",
+            "padding": "8px 28px",
+            "display": "flex",
+            "flexDirection": "row",
+            "alignItems": "center",
+            "justifyContent": "space-between",
+            "gap": "24px",
+            "flexWrap": "nowrap",
+            "backgroundColor": "#080f18",
+            "borderTop": "1px solid rgba(148, 163, 184, 0.15)",
+            "fontSize": "12px",
+            "lineHeight": "1.35",
+            "color": "#94a3b8",
+        },
+        children=[
+            html.Div(
+                style={
+                    "display": "flex",
+                    "alignItems": "center",
+                    "gap": "14px",
+                    "flexWrap": "wrap",
+                    "minWidth": 0,
                 },
-            children=[
-                ddk.Card(
-                    width=15,
-                    style={"padding": "5px"},
-                    children=[
-                        html.Img(
-                            src=portal_asset_url(
-                                get_config().FOOTER_LOGO
-                            ),
-                            style={"height": "80px", "width": "auto", "max-width": "100%"}
-                        ),
-                    ],
-                ),
-                ddk.Card(
-                    width=85,
-                    children=[
-                        html.Div(
-                            children=[
-                                dcc.Link(
-                                    get_config().FOOTER_PARENT_ORG_NAME,
-                                    href=get_config().FOOTER_PARENT_ORG_URL,
-                                ),
-                            ]
-                        ),
-                        html.Div(
-                            children=[
-                                dcc.Link(
-                                    get_config().FOOTER_ORG_NAME,
-                                    href=get_config().FOOTER_ORG_URL,
-                                ),
-                            ]
-                        ),
-                        html.Div(
-                            children=[
-                                dcc.Link(
-                                    get_config().CONTACT_EMAIL,
-                                    href=f"mailto:{get_config().CONTACT_EMAIL}",
-                                )
-                            ]
-                        ),
-                        html.Div(
-                            children=legal_elements
-                        )
-                    ],
-                ),
-                ddk.Card(
-                    width=10,
-                    children=[
-                        html.Div(
-                            style={"font-size": ".6em"},
-                            children=["Version " + str(get_config().VERSION)],
-                        )
-                    ],
-                    style={"position": "absolute", "bottom": "0"},
-                ),
-            ],
-        )
+                children=[
+                    html.Img(
+                        src=portal_asset_url(get_config().FOOTER_LOGO),
+                        style={
+                            "height": "28px",
+                            "width": "auto",
+                            "flexShrink": 0,
+                            "marginRight": "4px",
+                        },
+                    ),
+                    dcc.Link(
+                        get_config().FOOTER_ORG_NAME,
+                        href=get_config().FOOTER_ORG_URL,
+                    ),
+                    html.Span("·", style={"opacity": 0.45}),
+                    dcc.Link(
+                        get_config().CONTACT_EMAIL,
+                        href=f"mailto:{get_config().CONTACT_EMAIL}",
+                    ),
+                    html.Span("·", style={"opacity": 0.45}),
+                    html.Span(children=legal_elements),
+                ],
+            ),
+            html.Div(
+                style={
+                    "fontSize": "11.5px",
+                    "color": "#64748b",
+                    "whiteSpace": "nowrap",
+                    "flexShrink": 0,
+                    "marginLeft": "auto",
+                },
+                children=[f"Version {get_config().VERSION}"],
+            ),
+        ],
+    )

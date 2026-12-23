@@ -280,7 +280,7 @@ dagcomponentfuncs.DataFileListRenderer = function (props) {
                     display: 'inline-block',
                 }
             },
-            'No supplemental files'
+            'No data file'
         );
     }
 
@@ -339,7 +339,11 @@ dagcomponentfuncs.DataFileListRenderer = function (props) {
         );
     });
 
-    return React.createElement('div', { style: { padding: '4px 0' } }, fileItems);
+    return React.createElement(
+        'div',
+        { style: { padding: '4px 0', width: '100%', overflow: 'hidden', minWidth: 0 } },
+        fileItems
+    );
 };
 
 // ===================================================================
@@ -363,47 +367,56 @@ dagcomponentfuncs.SuppFileListRenderer = function (props) {
             'No supplemental files'
         );
     }
+    var basePath = window.location.pathname.replace(/\/+$/, '');
+    var subId = props.node && props.node.id ? String(props.node.id) : '';
+
     var fileItems = props.value.map(function(filename) {
-        function onFileClick(e) {
-            e.stopPropagation();
-            window.dash_clientside.set_props("file-click-store", {
-                data: { filename: filename, db_id: props.node.id, colId: props.column.colId }
-            });
-        }
-        return React.createElement('div', {
-            onClick: onFileClick,
+        var fileUrl =
+            basePath +
+            '/supplemental-file/' +
+            encodeURIComponent(subId) +
+            '/' +
+            encodeURIComponent(filename);
+
+        return React.createElement('a', {
+            key: filename,
+            href: fileUrl,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            onClick: function(e) { e.stopPropagation(); },
             style: {
                 backgroundColor: '#fff3e0', border: '1px solid #ffb74d', borderRadius: '4px',
                 padding: '2px 8px', marginBottom: '4px', cursor: 'pointer', width: 'fit-content', maxWidth: '100%',
-                
-                // Forces the box to match the vertical thickness of the data file boxes
-                minHeight: '36px', 
-                // Ensures the icon and filename stay centered vertically inside that thickness
-                display: 'flex', alignItems: 'center', 
-                
-                fontSize: '0.9em', color: '#e65100', 
+                minHeight: '36px',
+                display: 'flex', alignItems: 'center',
+                fontSize: '0.9em', color: '#e65100', textDecoration: 'none',
                 overflow: 'hidden', minWidth: 0,
                 boxSizing: 'border-box'
             },
-            title: filename,
+            title: 'Open or download ' + filename,
             onMouseOver: function(e){ e.currentTarget.style.backgroundColor = '#ffe0b2'; },
             onMouseOut:  function(e){ e.currentTarget.style.backgroundColor = '#fff3e0'; }
         },
             React.createElement('span', {style: {
-                marginRight: '6px', 
-                fontSize: '1em', 
-                lineHeight: '1'
+                marginRight: '6px',
+                fontSize: '1em',
+                lineHeight: '1',
+                flexShrink: 0
             }}, '📄'),
             React.createElement('span', {style: {
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
                 minWidth: 0,
-                lineHeight: '1.2' 
+                lineHeight: '1.2'
             }}, filename)
         );
     });
-    return React.createElement('div', { style: { padding: '4px 0' } }, fileItems); 
+    return React.createElement(
+        'div',
+        { style: { padding: '4px 0', width: '100%', overflow: 'hidden', minWidth: 0 } },
+        fileItems
+    );
 };
 
 // ===================================================================

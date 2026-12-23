@@ -53,9 +53,16 @@ def register_grid_callbacks(app, sha256sum_func, portal):
         count = len(selected_rows)
         selected_ids = [row.get("id") for row in selected_rows if "id" in row]
         bar_style = {
-            "display": "flex", "alignItems": "center", "gap": "12px",
-            "padding": "12px 20px", "background": "#1e1e1e", "borderRadius": "4px",
-            "marginBottom": "12px", "border": "1px solid #555",
+            "display": "inline-flex",
+            "alignItems": "center",
+            "gap": "8px",
+            "height": "36px",
+            "boxSizing": "border-box",
+            "padding": "0 4px 0 12px",
+            "marginLeft": "4px",
+            "borderLeft": "1px solid #383838",
+            "marginBottom": "0",
+            "flexShrink": 0,
         }
         return (bar_style, f"{count} submission{'s' if count != 1 else ''} selected", selected_ids)
 
@@ -174,7 +181,7 @@ def register_grid_callbacks(app, sha256sum_func, portal):
         prevent_initial_call=True,
     )
     def handel_data_file_click(in_file_clicked, state_user, state_row_data):
-        if not in_file_clicked:
+        if not in_file_clicked or in_file_clicked.get("colId") == "supp_files":
             return [no_update] * 6
         filename = in_file_clicked.get("filename")
         submission_id = in_file_clicked.get("db_id")
@@ -266,40 +273,62 @@ def register_grid_callbacks(app, sha256sum_func, portal):
         return "allow" if bool(archive_cfg.get("allow_validation_errors", False)) else "block"
 
     def _confirm_errors_banner(message_text):
+        btn_base = {
+            "height": "24px",
+            "minHeight": "0",
+            "margin": "0",
+            "padding": "0 10px",
+            "boxSizing": "border-box",
+            "display": "inline-flex",
+            "alignItems": "center",
+            "justifyContent": "center",
+            "borderRadius": "4px",
+            "fontSize": "11.5px",
+            "lineHeight": "1",
+            "cursor": "pointer",
+            "whiteSpace": "nowrap",
+        }
         return html.Div(
             style={
-                "display": "flex",
+                "display": "inline-flex",
                 "alignItems": "center",
                 "justifyContent": "space-between",
                 "gap": "12px",
-                "padding": "10px 14px",
-                "marginBottom": "10px",
+                "height": "36px",
+                "maxWidth": "820px",
+                "boxSizing": "border-box",
+                "padding": "0 7px 0 12px",
+                "marginBottom": "0",
                 "borderRadius": "6px",
                 "backgroundColor": "rgba(247, 180, 79, 0.10)",
-                "border": "1px solid rgba(247, 180, 79, 0.55)",
+                "border": "1px solid rgba(247, 180, 79, 0.42)",
                 "color": "#f7b44f",
-                "fontSize": "13px",
+                "fontSize": "12px",
                 "fontWeight": "500",
             },
             children=[
-                html.Span(f"⚠️ {message_text}"),
+                html.Span(
+                    f"⚠️ {message_text}",
+                    title=message_text,
+                    style={
+                        "overflow": "hidden",
+                        "textOverflow": "ellipsis",
+                        "whiteSpace": "nowrap",
+                    },
+                ),
                 html.Div(
-                    style={"display": "flex", "alignItems": "center", "gap": "8px", "flexShrink": 0},
+                    style={"display": "inline-flex", "alignItems": "center", "gap": "6px", "flexShrink": 0},
                     children=[
                         html.Button(
                             "Submit Anyway",
                             id={"type": "submit-errors-confirm-btn", "index": 0},
                             n_clicks=0,
                             style={
-                                "backgroundColor": "rgba(247, 180, 79, 0.22)",
-                                "border": "1px solid #f7b44f",
-                                "borderRadius": "4px",
+                                **btn_base,
+                                "backgroundColor": "rgba(247, 180, 79, 0.20)",
+                                "border": "1px solid rgba(247, 180, 79, 0.75)",
                                 "color": "#ffd180",
-                                "padding": "4px 10px",
-                                "fontSize": "12px",
                                 "fontWeight": "600",
-                                "cursor": "pointer",
-                                "whiteSpace": "nowrap",
                             },
                         ),
                         html.Button(
@@ -307,14 +336,11 @@ def register_grid_callbacks(app, sha256sum_func, portal):
                             id={"type": "submit-errors-cancel-btn", "index": 0},
                             n_clicks=0,
                             style={
-                                "backgroundColor": "transparent",
-                                "border": "1px solid #666",
-                                "borderRadius": "4px",
-                                "color": "#ccc",
-                                "padding": "4px 10px",
-                                "fontSize": "12px",
-                                "cursor": "pointer",
-                                "whiteSpace": "nowrap",
+                                **btn_base,
+                                "backgroundColor": "rgba(255, 255, 255, 0.04)",
+                                "border": "1px solid #525252",
+                                "color": "#d4d4d4",
+                                "fontWeight": "500",
                             },
                         ),
                     ],
