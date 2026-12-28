@@ -28,8 +28,11 @@ function getDropdownItemStyle(options) {
         border: 'none',
         color: !enabled ? '#777' : (hovered ? hoverColor : baseColor),
         cursor: enabled ? 'pointer' : 'default',
+        fontFamily: 'inherit',
         fontSize: '12px',
-        fontWeight: '400',
+        fontWeight: 'inherit',
+        letterSpacing: 'inherit',
+        lineHeight: '1.35',
         padding: '9px 14px',
         textAlign: 'left',
         width: '100%',
@@ -50,9 +53,11 @@ function getDropdownTriggerStyle(variant) {
         borderRadius: '4px',
         color: isSubmit ? '#38d9a9' : '#aaa',
         cursor: 'pointer',
+        fontFamily: 'inherit',
         fontSize: '12px',
         fontWeight: '500',
-        padding: '2px 6px',
+        lineHeight: '1.2',
+        padding: '4px 8px',
         whiteSpace: 'nowrap',
     };
 }
@@ -75,6 +80,7 @@ function renderDropdownCaret(open) {
 
 function usePortalDropdown(open, setOpen, estimatedHeight, deps) {
     const [menuPos, setMenuPos] = React.useState(null);
+    const [inheritedFont, setInheritedFont] = React.useState({});
     const wrapperRef = React.useRef(null);
     const buttonRef = React.useRef(null);
     const menuRef = React.useRef(null);
@@ -84,6 +90,12 @@ function usePortalDropdown(open, setOpen, estimatedHeight, deps) {
 
         function updatePosition() {
             const rect = buttonRef.current.getBoundingClientRect();
+            const cs = window.getComputedStyle(buttonRef.current);
+            setInheritedFont({
+                fontFamily: cs.fontFamily,
+                fontWeight: cs.fontWeight,
+                letterSpacing: cs.letterSpacing,
+            });
             const spaceBelow = window.innerHeight - rect.bottom;
             const dropUp = spaceBelow < estimatedHeight && rect.top > estimatedHeight;
             const right = Math.max(8, window.innerWidth - rect.right);
@@ -130,6 +142,7 @@ function usePortalDropdown(open, setOpen, estimatedHeight, deps) {
                 style: Object.assign(
                     {},
                     DROPDOWN_MENU_STYLE,
+                    inheritedFont,
                     { top: menuPos.top, bottom: menuPos.bottom, right: menuPos.right },
                     extraStyle || {}
                 ),
