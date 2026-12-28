@@ -12,7 +12,6 @@ var DROPDOWN_MENU_STYLE = {
     minWidth: '220px',
     zIndex: 99999,
     overflow: 'hidden',
-    fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
 };
 
 function getDropdownItemStyle(options) {
@@ -31,6 +30,7 @@ function getDropdownItemStyle(options) {
         cursor: enabled ? 'pointer' : 'default',
         fontFamily: 'inherit',
         fontSize: '12px',
+        lineHeight: 'normal',
         padding: '9px 14px',
         textAlign: 'left',
         width: '100%',
@@ -53,9 +53,11 @@ function getDropdownTriggerStyle(variant) {
         cursor: 'pointer',
         fontSize: '12px',
         fontWeight: '500',
-        padding: '2px 6px',
+        lineHeight: 'normal',
+        padding: '3px 7px',
         whiteSpace: 'nowrap',
     };
+}
 }
 
 function renderDropdownCaret(open) {
@@ -76,7 +78,6 @@ function renderDropdownCaret(open) {
 
 function usePortalDropdown(open, setOpen, estimatedHeight, deps) {
     const [menuPos, setMenuPos] = React.useState(null);
-    const [inheritedFont, setInheritedFont] = React.useState({});
     const wrapperRef = React.useRef(null);
     const buttonRef = React.useRef(null);
     const menuRef = React.useRef(null);
@@ -86,20 +87,17 @@ function usePortalDropdown(open, setOpen, estimatedHeight, deps) {
 
         function updatePosition() {
             const rect = buttonRef.current.getBoundingClientRect();
-            const cs = window.getComputedStyle(buttonRef.current);
-            setInheritedFont({
-                fontFamily: cs.fontFamily,
-                fontWeight: cs.fontWeight,
-                letterSpacing: cs.letterSpacing,
-            });
             const spaceBelow = window.innerHeight - rect.bottom;
             const dropUp = spaceBelow < estimatedHeight && rect.top > estimatedHeight;
             const right = Math.max(8, window.innerWidth - rect.right);
+            const gridFont = wrapperRef.current
+                ? window.getComputedStyle(wrapperRef.current).fontFamily
+                : 'inherit';
 
             setMenuPos(
                 dropUp
-                    ? { bottom: window.innerHeight - rect.top + 5, top: 'auto', right: right }
-                    : { top: rect.bottom + 5, bottom: 'auto', right: right }
+                    ? { bottom: window.innerHeight - rect.top + 5, top: 'auto', right: right, fontFamily: gridFont }
+                    : { top: rect.bottom + 5, bottom: 'auto', right: right, fontFamily: gridFont }
             );
         }
 
@@ -138,8 +136,12 @@ function usePortalDropdown(open, setOpen, estimatedHeight, deps) {
                 style: Object.assign(
                     {},
                     DROPDOWN_MENU_STYLE,
-                    inheritedFont,
-                    { top: menuPos.top, bottom: menuPos.bottom, right: menuPos.right },
+                    {
+                        top: menuPos.top,
+                        bottom: menuPos.bottom,
+                        right: menuPos.right,
+                        fontFamily: menuPos.fontFamily,
+                    },
                     extraStyle || {}
                 ),
             },
