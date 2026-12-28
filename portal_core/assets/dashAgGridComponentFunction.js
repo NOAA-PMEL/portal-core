@@ -12,6 +12,7 @@ var DROPDOWN_MENU_STYLE = {
     minWidth: '220px',
     zIndex: 99999,
     overflow: 'hidden',
+    fontFamily: 'monospace',
 };
 
 function getDropdownItemStyle(options) {
@@ -51,10 +52,10 @@ function getDropdownTriggerStyle(variant) {
         borderRadius: '4px',
         color: isSubmit ? '#38d9a9' : '#aaa',
         cursor: 'pointer',
+        fontFamily: 'monospace',
         fontSize: '12px',
         fontWeight: '500',
-        lineHeight: 'normal',
-        padding: '3px 7px',
+        padding: '2px 6px',
         whiteSpace: 'nowrap',
     };
 }
@@ -89,14 +90,11 @@ function usePortalDropdown(open, setOpen, estimatedHeight, deps) {
             const spaceBelow = window.innerHeight - rect.bottom;
             const dropUp = spaceBelow < estimatedHeight && rect.top > estimatedHeight;
             const right = Math.max(8, window.innerWidth - rect.right);
-            const gridFont = wrapperRef.current
-                ? window.getComputedStyle(wrapperRef.current).fontFamily
-                : 'inherit';
 
             setMenuPos(
                 dropUp
-                    ? { bottom: window.innerHeight - rect.top + 5, top: 'auto', right: right, fontFamily: gridFont }
-                    : { top: rect.bottom + 5, bottom: 'auto', right: right, fontFamily: gridFont }
+                    ? { bottom: window.innerHeight - rect.top + 5, top: 'auto', right: right }
+                    : { top: rect.bottom + 5, bottom: 'auto', right: right }
             );
         }
 
@@ -135,12 +133,7 @@ function usePortalDropdown(open, setOpen, estimatedHeight, deps) {
                 style: Object.assign(
                     {},
                     DROPDOWN_MENU_STYLE,
-                    {
-                        top: menuPos.top,
-                        bottom: menuPos.bottom,
-                        right: menuPos.right,
-                        fontFamily: menuPos.fontFamily,
-                    },
+                    { top: menuPos.top, bottom: menuPos.bottom, right: menuPos.right },
                     extraStyle || {}
                 ),
             },
