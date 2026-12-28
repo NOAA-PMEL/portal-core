@@ -9,10 +9,10 @@ var DROPDOWN_MENU_STYLE = {
     border: '2px solid #00d2ff',
     borderRadius: '6px',
     boxShadow: '0 8px 32px rgba(0, 210, 255, 0.25)',
-    minWidth: '220px',
+    width: 'max-content',
+    minWidth: '240px',
     zIndex: 99999,
     overflow: 'hidden',
-    fontFamily: 'monospace',
 };
 
 function getDropdownItemStyle(options) {
@@ -29,15 +29,11 @@ function getDropdownItemStyle(options) {
         border: 'none',
         color: !enabled ? '#777' : (hovered ? hoverColor : baseColor),
         cursor: enabled ? 'pointer' : 'default',
-        fontFamily: 'inherit',
         fontSize: '12px',
-        lineHeight: 'normal',
         padding: '9px 14px',
         textAlign: 'left',
         width: '100%',
         opacity: enabled ? 1 : 0.5,
-        transition: 'background 0.1s, color 0.1s',
-        whiteSpace: 'nowrap',
     };
 }
 
@@ -52,7 +48,6 @@ function getDropdownTriggerStyle(variant) {
         borderRadius: '4px',
         color: isSubmit ? '#38d9a9' : '#aaa',
         cursor: 'pointer',
-        fontFamily: 'monospace',
         fontSize: '12px',
         fontWeight: '500',
         padding: '2px 6px',
@@ -74,6 +69,14 @@ function renderDropdownCaret(open) {
         },
         '▾'
     );
+}
+
+function getPortalTarget() {
+    var pastSub = document.getElementById('past-submissions');
+    if (pastSub && pastSub.parentElement) {
+        return pastSub.parentElement;
+    }
+    return document.getElementById('_dash-app-content') || document.body;
 }
 
 function usePortalDropdown(open, setOpen, estimatedHeight, deps) {
@@ -142,7 +145,7 @@ function usePortalDropdown(open, setOpen, estimatedHeight, deps) {
         const hasPortal =
             typeof window.ReactDOM !== 'undefined' &&
             typeof window.ReactDOM.createPortal === 'function';
-        return hasPortal ? window.ReactDOM.createPortal(menuNode, document.body) : menuNode;
+        return hasPortal ? window.ReactDOM.createPortal(menuNode, getPortalTarget()) : menuNode;
     }
 
     return { wrapperRef: wrapperRef, buttonRef: buttonRef, renderMenu: renderMenu };
@@ -155,7 +158,7 @@ dagcomponentfuncs.EditDropdownButton = function (props) {
     const [open, setOpen] = React.useState(false);
     const [hoveredKey, setHoveredKey] = React.useState(null);
     const [, forceUpdate] = React.useReducer(function (x) { return x + 1; }, 0);
-    const dropdown = usePortalDropdown(open, setOpen, 185);
+    const dropdown = usePortalDropdown(open, setOpen, 210);
 
     React.useEffect(function () {
         const node = props.node;
@@ -202,7 +205,6 @@ dagcomponentfuncs.EditDropdownButton = function (props) {
             'button',
             {
                 key: item.target,
-                type: 'button',
                 onClick: function () { handleSelect(item.target); },
                 onMouseEnter: function () { setHoveredKey(item.target); },
                 onMouseLeave: function () { setHoveredKey(null); },
@@ -220,11 +222,9 @@ dagcomponentfuncs.EditDropdownButton = function (props) {
             'button',
             {
                 key: 'download-nc',
-                type: 'button',
-                disabled: !hasGenerated,
-                onClick: handleDownloadNetcdf,
-                onMouseEnter: function () { if (hasGenerated) setHoveredKey('download-nc'); },
-                onMouseLeave: function () { setHoveredKey(null); },
+                onClick: hasGenerated ? handleDownloadNetcdf : null,
+                onMouseEnter: hasGenerated ? function () { setHoveredKey('download-nc'); } : null,
+                onMouseLeave: hasGenerated ? function () { setHoveredKey(null); } : null,
                 title: hasGenerated
                     ? 'Download metadata-patched NetCDF (.nc)'
                     : 'Open Metadata and click Save to generate the patched NetCDF first',
@@ -232,8 +232,7 @@ dagcomponentfuncs.EditDropdownButton = function (props) {
                     enabled: hasGenerated,
                     hovered: hasGenerated && hoveredKey === 'download-nc',
                     color: '#38d9a9',
-                    hoverColor: '#38d9a9',
-                    hoverBg: 'rgba(56, 217, 169, 0.10)',
+                    hoverColor: '#00d2ff',
                 }),
             },
             React.createElement('span', null, hasGenerated ? 'Download Edited NetCDF' : 'Edited NetCDF Not Ready')
@@ -247,14 +246,13 @@ dagcomponentfuncs.EditDropdownButton = function (props) {
             'button',
             {
                 ref: dropdown.buttonRef,
-                type: 'button',
                 onClick: function () { setOpen(function (o) { return !o; }); },
                 style: getDropdownTriggerStyle('edit'),
             },
             'Edit ',
             renderDropdownCaret(open)
         ),
-        dropdown.renderMenu(menuContent, { minWidth: '215px' })
+        dropdown.renderMenu(menuContent, { minWidth: '220px' })
     );
 };
 
@@ -265,7 +263,7 @@ dagcomponentfuncs.SubmitDropdownButton = function (props) {
     const [open, setOpen] = React.useState(false);
     const [destinations, setDestinations] = React.useState([]);
     const [hoveredKey, setHoveredKey] = React.useState(null);
-    const estimatedHeight = (destinations.length * 36) + 20;
+    const estimatedHeight = (destinations.length * 44) + 16;
     const dropdown = usePortalDropdown(open, setOpen, estimatedHeight, [destinations.length]);
 
     function handleSelect(destination) {
@@ -287,8 +285,6 @@ dagcomponentfuncs.SubmitDropdownButton = function (props) {
             'button',
             {
                 key: dest.key,
-                type: 'button',
-                disabled: !dest.enabled,
                 onClick: dest.enabled ? function () { handleSelect(dest.key); } : null,
                 onMouseEnter: dest.enabled ? function () { setHoveredKey(dest.key); } : null,
                 onMouseLeave: dest.enabled ? function () { setHoveredKey(null); } : null,
@@ -314,7 +310,6 @@ dagcomponentfuncs.SubmitDropdownButton = function (props) {
             'button',
             {
                 ref: dropdown.buttonRef,
-                type: 'button',
                 onClick: function () { setOpen(function (o) { return !o; }); },
                 style: getDropdownTriggerStyle('submit'),
             },
