@@ -12,6 +12,7 @@ var DROPDOWN_MENU_STYLE = {
     minWidth: '220px',
     zIndex: 99999,
     overflow: 'hidden',
+    fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
 };
 
 function getDropdownItemStyle(options) {
@@ -30,9 +31,6 @@ function getDropdownItemStyle(options) {
         cursor: enabled ? 'pointer' : 'default',
         fontFamily: 'inherit',
         fontSize: '12px',
-        fontWeight: 'inherit',
-        letterSpacing: 'inherit',
-        lineHeight: '1.35',
         padding: '9px 14px',
         textAlign: 'left',
         width: '100%',
@@ -53,11 +51,9 @@ function getDropdownTriggerStyle(variant) {
         borderRadius: '4px',
         color: isSubmit ? '#38d9a9' : '#aaa',
         cursor: 'pointer',
-        fontFamily: 'inherit',
         fontSize: '12px',
         fontWeight: '500',
-        lineHeight: '1.2',
-        padding: '4px 8px',
+        padding: '2px 6px',
         whiteSpace: 'nowrap',
     };
 }
