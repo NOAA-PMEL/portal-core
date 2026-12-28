@@ -26,6 +26,7 @@ from portal_core.sftp.transport import (
     get_storage_transport,
     resolve_transport_settings,
 )
+from portal_core.utils.vocabularies import refresh_vocabularies
 from portal_core.utils.logger import app_logger as log
 
 
@@ -264,5 +265,34 @@ def register_portal_core_tasks(celery_app):
                 "backend": transport.backend_name,
                 "delivered": delivered,
             }
+
+    vocab_task_name = "portal_core.refresh_vocabularies"
+    if vocab_task_name not in celery_app.tasks:
+
+        @celery_app.task(name=vocab_task_name)
+        def refresh_vocabularies_task() -> dict[str, Any]:
+            try:
+                cfg = get_config()
+            except RuntimeError:
+                log.warning("[refresh_vocabularies_task] Config not initialized; skipping.")
+                return {"updated": [], "failed": [], "skipped": True}
+
+            if not cfg.VOCABULARIES:
+                return {"updated": [], "failed": [], "skipped": True}
+
+            return refresh_vocabularies(cfg.VOCABULARIES)
+
+    # Register periodic refresh schedule on Celery Beat
+    try:
+        hours = get_config().VOCABULARY_REFRESH_HOURS
+    except RuntimeError:
+        hours = 168.0  # weekly fallback before init_config runs
+
+    beat_schedule = dict(getattr(celery_app.conf, "beat_schedule", None) or {})
+    beat_schedule["portal-core-refresh-vocabularies"] = {
+        "task": vocab_task_name,
+        "schedule": max(3600.0, hours * 3600.0),
+    }
+    celery_app.conf.beat_schedule = beat_schedule
 
     return celery_app.tasks[scan_task_name]

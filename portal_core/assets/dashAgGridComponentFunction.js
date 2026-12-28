@@ -1,188 +1,278 @@
 var dagcomponentfuncs = window.dashAgGridComponentFunctions = window.dashAgGridComponentFunctions || {};
 
 // ===================================================================
-// 1. EDIT DROPDOWN BUTTON (Dynamic Collision Detection)
+// SHARED PORTAL DROPDOWN STYLES & HOOK
+// ===================================================================
+var DROPDOWN_MENU_STYLE = {
+    position: 'fixed',
+    background: '#1e1e1e',
+    border: '2px solid #00d2ff',
+    borderRadius: '6px',
+    boxShadow: '0 8px 32px rgba(0, 210, 255, 0.25)',
+    width: 'max-content',
+    minWidth: '240px',
+    zIndex: 99999,
+    overflow: 'hidden',
+};
+
+function getDropdownItemStyle(options) {
+    var enabled = options.enabled !== false;
+    var hovered = !!options.hovered;
+    var baseColor = options.color || '#aaa';
+    var hoverColor = options.hoverColor || '#00d2ff';
+    var hoverBg = options.hoverBg || 'rgba(56, 217, 169, 0.08)';
+    return {
+        display: 'flex',
+        alignItems: 'center',
+        gap: '10px',
+        background: enabled && hovered ? hoverBg : 'none',
+        border: 'none',
+        color: !enabled ? '#777' : (hovered ? hoverColor : baseColor),
+        cursor: enabled ? 'pointer' : 'default',
+        fontSize: '12px',
+        padding: '9px 14px',
+        textAlign: 'left',
+        width: '100%',
+        opacity: enabled ? 1 : 0.5,
+    };
+}
+
+function getDropdownTriggerStyle(variant) {
+    var isSubmit = variant === 'submit';
+    return {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '4px',
+        background: isSubmit ? 'rgba(56,217,169,0.05)' : 'rgba(255,255,255,0.04)',
+        border: isSubmit ? '2px solid rgba(56,217,169,0.6)' : '2px solid #666',
+        borderRadius: '4px',
+        color: isSubmit ? '#38d9a9' : '#aaa',
+        cursor: 'pointer',
+        fontSize: '12px',
+        fontWeight: '500',
+        padding: '2px 6px',
+        whiteSpace: 'nowrap',
+    };
+}
+
+function renderDropdownCaret(open) {
+    return React.createElement(
+        'span',
+        {
+            style: {
+                fontSize: '9px',
+                opacity: 0.6,
+                display: 'inline-block',
+                transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 0.15s',
+            },
+        },
+        '▾'
+    );
+}
+
+function getPortalTarget() {
+    var pastSub = document.getElementById('past-submissions');
+    if (pastSub && pastSub.parentElement) {
+        return pastSub.parentElement;
+    }
+    return document.getElementById('_dash-app-content') || document.body;
+}
+
+function usePortalDropdown(open, setOpen, estimatedHeight, deps) {
+    const [menuPos, setMenuPos] = React.useState(null);
+    const wrapperRef = React.useRef(null);
+    const buttonRef = React.useRef(null);
+    const menuRef = React.useRef(null);
+
+    React.useLayoutEffect(function () {
+        if (!open || !buttonRef.current) return;
+
+        function updatePosition() {
+            const rect = buttonRef.current.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const dropUp = spaceBelow < estimatedHeight && rect.top > estimatedHeight;
+            const right = Math.max(8, window.innerWidth - rect.right);
+
+            setMenuPos(
+                dropUp
+                    ? { bottom: window.innerHeight - rect.top + 5, top: 'auto', right: right }
+                    : { top: rect.bottom + 5, bottom: 'auto', right: right }
+            );
+        }
+
+        updatePosition();
+        window.addEventListener('resize', updatePosition);
+        return function () { window.removeEventListener('resize', updatePosition); };
+    }, [open, estimatedHeight].concat(deps || []));
+
+    React.useEffect(function () {
+        if (!open) return;
+
+        function handleClickOutside(e) {
+            const inWrapper = wrapperRef.current && wrapperRef.current.contains(e.target);
+            const inMenu = menuRef.current && menuRef.current.contains(e.target);
+            if (!inWrapper && !inMenu) setOpen(false);
+        }
+        function handleScroll() { setOpen(false); }
+        function handleKeyDown(e) { if (e.key === 'Escape') setOpen(false); }
+
+        document.addEventListener('mousedown', handleClickOutside);
+        window.addEventListener('scroll', handleScroll, true);
+        document.addEventListener('keydown', handleKeyDown);
+        return function () {
+            document.removeEventListener('mousedown', handleClickOutside);
+            window.removeEventListener('scroll', handleScroll, true);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [open, setOpen]);
+
+    function renderMenu(content, extraStyle) {
+        if (!open || !menuPos) return null;
+        const menuNode = React.createElement(
+            'div',
+            {
+                ref: menuRef,
+                style: Object.assign(
+                    {},
+                    DROPDOWN_MENU_STYLE,
+                    { top: menuPos.top, bottom: menuPos.bottom, right: menuPos.right },
+                    extraStyle || {}
+                ),
+            },
+            content
+        );
+        const hasPortal =
+            typeof window.ReactDOM !== 'undefined' &&
+            typeof window.ReactDOM.createPortal === 'function';
+        return hasPortal ? window.ReactDOM.createPortal(menuNode, getPortalTarget()) : menuNode;
+    }
+
+    return { wrapperRef: wrapperRef, buttonRef: buttonRef, renderMenu: renderMenu };
+}
+
+// ===================================================================
+// 1. EDIT DROPDOWN BUTTON
 // ===================================================================
 dagcomponentfuncs.EditDropdownButton = function (props) {
     const [open, setOpen] = React.useState(false);
-    const [dropUp, setDropUp] = React.useState(false); // Track direction dynamically
-    const wrapperRef = React.useRef(null);
+    const [hoveredKey, setHoveredKey] = React.useState(null);
+    const [, forceUpdate] = React.useReducer(function (x) { return x + 1; }, 0);
+    const dropdown = usePortalDropdown(open, setOpen, 210);
 
-    // Dynamic position checking on open
     React.useEffect(function () {
-        if (!open || !wrapperRef.current) return;
-
-        // Find the grid body or use the window if the grid isn't a scroll container
-        // AG-Grid keeps elements inside a '.ag-body-viewport'
-        const gridViewport = wrapperRef.current.closest('.ag-body-viewport') || document.body;
-        
-        const buttonRect = wrapperRef.current.getBoundingClientRect();
-        const gridRect = gridViewport.getBoundingClientRect();
-
-        // Calculate available space below the button inside the grid
-        const spaceBelow = gridRect.bottom - buttonRect.bottom;
-        
-        // Hardcoded estimate of your dropdown height (approx 130px for 3 items)
-        const estimatedDropdownHeight = 140; 
-
-        // If space below is less than the dropdown height, flip it up!
-        if (spaceBelow < estimatedDropdownHeight) {
-            setDropUp(true);
-        } else {
-            setDropUp(false);
-        }
-    }, [open]);
-
-    // Close dropdown when clicking outside
-    React.useEffect(function () {
-        function handleClickOutside(e) {
-            if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
-                setOpen(false);
+        const node = props.node;
+        if (!node || typeof node.addEventListener !== 'function') return;
+        function onDataChanged() { forceUpdate(); }
+        node.addEventListener('dataChanged', onDataChanged);
+        return function () {
+            if (typeof node.removeEventListener === 'function') {
+                node.removeEventListener('dataChanged', onDataChanged);
             }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return function () { document.removeEventListener('mousedown', handleClickOutside); };
-    }, []);
+        };
+    }, [props.node]);
+
+    const rowData = (props.node && props.node.data) || props.data || {};
+    const generatedFiles = Array.isArray(rowData.generated) ? rowData.generated : [];
+    const hasGenerated = generatedFiles.length > 0;
 
     function handleSelect(target) {
         setOpen(false);
-        window.dash_clientside.set_props("edit-click-store", {
-            data: { db_id: props.node.id, target: target }
+        window.dash_clientside.set_props('edit-click-store', {
+            data: { db_id: props.node.id, target: target },
+        });
+    }
+
+    function handleDownloadNetcdf() {
+        if (!hasGenerated) return;
+        setOpen(false);
+        const storeId = document.getElementById('portal-download-nc-store')
+            ? 'portal-download-nc-store'
+            : 'ocean-sites-download-nc-store';
+        window.dash_clientside.set_props(storeId, {
+            data: { db_id: props.node.id, ts: Date.now() },
         });
     }
 
     const menuItems = [
-        { target: 'metadata',  icon: '✏️', label: 'Metadata'},
-        { target: 'step-1',    icon: '📄', label: 'Data Files'},
-        { target: 'step-2',    icon: '📎', label: 'Supplemental Files'},
+        { target: 'metadata', icon: '✏️', label: 'Metadata' },
+        { target: 'step-1', icon: '📄', label: 'Data Files' },
+        { target: 'step-2', icon: '📎', label: 'Supplemental Files' },
     ];
 
-    return React.createElement(
-        'div',
-        { ref: wrapperRef, style: { position: 'relative', display: 'inline-block', zIndex: open ? 1000 : 1 } },
-
-        // Trigger button
+    const menuContent = menuItems.map(function (item) {
+        return React.createElement(
+            'button',
+            {
+                key: item.target,
+                onClick: function () { handleSelect(item.target); },
+                onMouseEnter: function () { setHoveredKey(item.target); },
+                onMouseLeave: function () { setHoveredKey(null); },
+                style: getDropdownItemStyle({ enabled: true, hovered: hoveredKey === item.target }),
+            },
+            React.createElement('span', { style: { fontSize: '13px', width: '18px', textAlign: 'center' } }, item.icon),
+            React.createElement('span', null, item.label)
+        );
+    }).concat([
+        React.createElement('div', {
+            key: 'divider',
+            style: { height: '1px', backgroundColor: 'rgba(0, 210, 255, 0.22)', margin: '0' },
+        }),
         React.createElement(
             'button',
             {
+                key: 'download-nc',
+                onClick: hasGenerated ? handleDownloadNetcdf : null,
+                onMouseEnter: hasGenerated ? function () { setHoveredKey('download-nc'); } : null,
+                onMouseLeave: hasGenerated ? function () { setHoveredKey(null); } : null,
+                title: hasGenerated
+                    ? 'Download metadata-patched NetCDF (.nc)'
+                    : 'Open Metadata and click Save to generate the patched NetCDF first',
+                style: getDropdownItemStyle({
+                    enabled: hasGenerated,
+                    hovered: hasGenerated && hoveredKey === 'download-nc',
+                    color: '#38d9a9',
+                    hoverColor: '#00d2ff',
+                }),
+            },
+            React.createElement('span', null, hasGenerated ? 'Download Edited NetCDF' : 'Edited NetCDF Not Ready')
+        ),
+    ]);
+
+    return React.createElement(
+        'div',
+        { ref: dropdown.wrapperRef, style: { position: 'relative', display: 'inline-block', zIndex: open ? 1000 : 1 } },
+        React.createElement(
+            'button',
+            {
+                ref: dropdown.buttonRef,
                 onClick: function () { setOpen(function (o) { return !o; }); },
-                style: {
-                    display: 'inline-flex', alignItems: 'center', gap: '4px',
-                    background: 'rgba(255,255,255,0.04)', border: '2px solid #666',
-                    borderRadius: '4px', color: '#aaa', cursor: 'pointer',
-                    fontSize: '12px', fontWeight: '500', padding: '2px 6px',
-                    whiteSpace: 'nowrap'
-                }
+                style: getDropdownTriggerStyle('edit'),
             },
             'Edit ',
-            React.createElement('span', { style: {
-                fontSize: '9px', opacity: 0.6,
-                display: 'inline-block',
-                transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
-                transition: 'transform 0.15s'
-            }}, '▾')
+            renderDropdownCaret(open)
         ),
-
-        // Dropdown menu
-        open && React.createElement(
-            'div',
-            {
-                style: {
-                    position: 'absolute', 
-                    // Dynamic Positioning based on dropUp state
-                    top: dropUp ? 'auto' : 'calc(100% + 5px)', 
-                    bottom: dropUp ? 'calc(100% + 5px)' : 'auto',
-                    right: 0,
-                    background: '#1e1e1e', 
-                    border: '2px solid #00d2ff',
-                    borderRadius: '6px', 
-                    boxShadow: '0 8px 32px rgba(0, 210, 255, 0.25)',
-                    minWidth: '210px', 
-                    zIndex: 9999, 
-                    overflow: 'hidden'
-                }
-            },
-
-            // Menu items
-            menuItems.map(function (item) {
-                return React.createElement(
-                    'button',
-                    {
-                        key: item.target,
-                        onClick: function () { handleSelect(item.target); },
-                        style: {
-                            display: 'flex', alignItems: 'center', gap: '10px',
-                            background: 'none', border: 'none', color: '#aaa',
-                            cursor: 'pointer', fontSize: '12px', padding: '9px 14px',
-                            textAlign: 'left', width: '100%', transition: 'background 0.1s'
-                        },
-                        onMouseOver: function (e) { e.currentTarget.style.background = 'rgba(56,217,169,0.08)'; e.currentTarget.style.color = '#00d2ff'; },
-                        onMouseOut:  function (e) { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = '#aaa'; }
-                    },
-                    React.createElement('span', { style: { fontSize: '13px', width: '18px', textAlign: 'center' } }, item.icon),
-                    React.createElement('div', { style: { display: 'flex', flexDirection: 'column' } },
-                        React.createElement('span', null, item.label),
-                        React.createElement('span', { style: { fontSize: '10px', color: '#444', marginTop: '1px' } }, item.sub)
-                    )
-                );
-            })
-        )
+        dropdown.renderMenu(menuContent, { minWidth: '220px' })
     );
 };
 
 // ===================================================================
-// 2. SUBMIT DROPDOWN BUTTON (Dynamic Collision Detection)
+// 2. SUBMIT DROPDOWN BUTTON
 // ===================================================================
 dagcomponentfuncs.SubmitDropdownButton = function (props) {
     const [open, setOpen] = React.useState(false);
     const [destinations, setDestinations] = React.useState([]);
-    const [dropUp, setDropUp] = React.useState(false); // Track direction dynamically
-    const wrapperRef = React.useRef(null);
-
-    // Dynamic position checking on open
-    React.useEffect(function () {
-        if (!open || !wrapperRef.current) return;
-
-        // Find AG-Grid's internal viewport or default to document.body
-        const gridViewport = wrapperRef.current.closest('.ag-body-viewport') || document.body;
-        
-        const buttonRect = wrapperRef.current.getBoundingClientRect();
-        const gridRect = gridViewport.getBoundingClientRect();
-
-        // Available space below the button
-        const spaceBelow = gridRect.bottom - buttonRect.bottom;
-        
-        // Dynamically estimate height based on how many server configurations loaded
-        // ~35px height per item + 20px padding buffer
-        const estimatedDropdownHeight = (destinations.length * 35) + 20; 
-
-        // If space is tight, flip it up!
-        if (spaceBelow < estimatedDropdownHeight) {
-            setDropUp(true);
-        } else {
-            setDropUp(false);
-        }
-    }, [open, destinations]); // Triggers when menu opens or when destinations finish loading
-
-    // Close dropdown when clicking outside
-    React.useEffect(function () {
-        function handleClickOutside(e) {
-            if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
-                setOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return function () { document.removeEventListener('mousedown', handleClickOutside); };
-    }, []);
+    const [hoveredKey, setHoveredKey] = React.useState(null);
+    const estimatedHeight = (destinations.length * 44) + 16;
+    const dropdown = usePortalDropdown(open, setOpen, estimatedHeight, [destinations.length]);
 
     function handleSelect(destination) {
         setOpen(false);
-        window.dash_clientside.set_props("archive-click-store", {
-            data: { db_id: props.node.id, destination: destination }
+        window.dash_clientside.set_props('archive-click-store', {
+            data: { db_id: props.node.id, destination: destination },
         });
     }
 
-    // Fetch destinations from server config on mount
     React.useEffect(function () {
         fetch('archives-config')
             .then(function (r) { return r.json(); })
@@ -190,76 +280,43 @@ dagcomponentfuncs.SubmitDropdownButton = function (props) {
             .catch(function (err) { console.error('Failed to load archive config:', err); });
     }, []);
 
+    const menuContent = destinations.map(function (dest) {
+        return React.createElement(
+            'button',
+            {
+                key: dest.key,
+                onClick: dest.enabled ? function () { handleSelect(dest.key); } : null,
+                onMouseEnter: dest.enabled ? function () { setHoveredKey(dest.key); } : null,
+                onMouseLeave: dest.enabled ? function () { setHoveredKey(null); } : null,
+                style: getDropdownItemStyle({
+                    enabled: !!dest.enabled,
+                    hovered: dest.enabled && hoveredKey === dest.key,
+                }),
+            },
+            React.createElement('span', { style: { fontSize: '13px', width: '18px', textAlign: 'center' } }, dest.icon),
+            React.createElement(
+                'div',
+                { style: { display: 'flex', flexDirection: 'column' } },
+                React.createElement('span', null, dest.label),
+                dest.sub && React.createElement('span', { style: { fontSize: '10px', color: '#444', marginTop: '1px' } }, dest.sub)
+            )
+        );
+    });
+
     return React.createElement(
         'div',
-        { ref: wrapperRef, style: { position: 'relative', display: 'inline-block', zIndex: open ? 1000 : 1 } },
-
+        { ref: dropdown.wrapperRef, style: { position: 'relative', display: 'inline-block', zIndex: open ? 1000 : 1 } },
         React.createElement(
             'button',
             {
+                ref: dropdown.buttonRef,
                 onClick: function () { setOpen(function (o) { return !o; }); },
-                style: {
-                    display: 'inline-flex', alignItems: 'center', gap: '4px',
-                    background: 'rgba(56,217,169,0.05)', border: '2px solid rgba(56,217,169,0.6)',
-                    borderRadius: '4px', color: '#38d9a9', cursor: 'pointer',
-                    fontSize: '12px', fontWeight: '500', padding: '2px 6px',
-                    whiteSpace: 'nowrap'
-                }
+                style: getDropdownTriggerStyle('submit'),
             },
             'Submit ',
-            React.createElement('span', { style: {
-                fontSize: '9px', opacity: 0.6,
-                display: 'inline-block',
-                transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
-                transition: 'transform 0.15s'
-            }}, '▾')
+            renderDropdownCaret(open)
         ),
-
-        open && React.createElement(
-            'div',
-            {
-                style: {
-                    position: 'absolute', 
-                    // Dynamic Positioning based on dropUp state
-                    top: dropUp ? 'auto' : 'calc(100% + 5px)', 
-                    bottom: dropUp ? 'calc(100% + 5px)' : 'auto',
-                    right: 0,
-                    background: '#1e1e1e', 
-                    border: '2px solid #00d2ff',
-                    borderRadius: '6px', 
-                    boxShadow: '0 8px 32px rgba(0, 210, 255, 0.25)',
-                    minWidth: '240px', 
-                    zIndex: 9999, 
-                    overflow: 'hidden'
-                }
-            },
-
-            destinations.map(function (dest) {
-                return React.createElement(
-                    'button',
-                    {
-                        key: dest.key,
-                        onClick: dest.enabled ? function () { handleSelect(dest.key); } : null,
-                        style: {
-                            display: 'flex', alignItems: 'center', gap: '10px',
-                            background: 'none', border: 'none',
-                            color: dest.enabled ? '#aaa' : '#777',
-                            cursor: dest.enabled ? 'pointer' : 'default',
-                            fontSize: '12px', padding: '9px 14px',
-                            textAlign: 'left', width: '100%',
-                            opacity: dest.enabled ? 1 : 0.5
-                        },
-                        onMouseOver: dest.enabled ? function (e) { e.currentTarget.style.background = 'rgba(56,217,169,0.08)'; e.currentTarget.style.color = '#00d2ff'; } : null,
-                        onMouseOut:  dest.enabled ? function (e) { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = '#aaa'; } : null,
-                    },
-                    React.createElement('span', { style: { fontSize: '13px', width: '18px', textAlign: 'center' } }, dest.icon),
-                    React.createElement('div', { style: { display: 'flex', flexDirection: 'column' } },
-                        React.createElement('span', null, dest.label),
-                        React.createElement('span', { style: { fontSize: '10px', color: '#444', marginTop: '1px' } }, dest.sub)
-                    )
-                );
-            })
-        )
+        dropdown.renderMenu(menuContent, { minWidth: '240px' })
     );
 };
 

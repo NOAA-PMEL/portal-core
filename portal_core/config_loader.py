@@ -65,6 +65,16 @@ class Config:
         ).strip().lower()
         self.SCANNER_SETTINGS = scan_cfg
 
+        raw_vocabs = data.get("vocabularies") or []
+        self.VOCABULARIES = [
+            dict(item)
+            for item in raw_vocabs
+            if isinstance(item, dict) and item.get("url") and item.get("filename")
+        ]
+        self.VOCABULARY_REFRESH_HOURS = float(
+            data.get("vocabulary_refresh_hours", 168)  # default: weekly (7 days)
+        )
+
     def get_archive_config(self, archive_key: str) -> dict:
         return dict(self.ARCHIVE_CONFIGS.get(str(archive_key or "").strip().lower(), {}))
 
