@@ -37,6 +37,14 @@ from portal_core.utils.carryover import (
     extract_prior_portal_edits,
     filter_matching_edits,
 )
+from portal_core.utils.vocabularies import (
+    download_vocabulary,
+    get_file_mtime_ns,
+    refresh_vocabularies,
+    resolve_vocabulary_path,
+    slim_cf_standard_names,
+    slim_seavox_collection,
+)
 
 __all__ = [
     'sha256sum', 
@@ -73,4 +81,10 @@ __all__ = [
     "apply_matching_edits",
     "extract_prior_portal_edits",
     "filter_matching_edits",
+    "download_vocabulary",
+    "get_file_mtime_ns",
+    "refresh_vocabularies",
+    "resolve_vocabulary_path",
+    "slim_cf_standard_names",
+    "slim_seavox_collection",
 ]
