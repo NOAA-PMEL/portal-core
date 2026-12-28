@@ -45,6 +45,7 @@ from portal_core.utils.vocabularies import (
     slim_cf_standard_names,
     slim_seavox_collection,
 )
+from portal_core.utils.netcdf_patcher import ExportResult, NetcdfMetadataPatcher
 
 __all__ = [
     'sha256sum', 
@@ -87,4 +88,6 @@ __all__ = [
     "resolve_vocabulary_path",
     "slim_cf_standard_names",
     "slim_seavox_collection",
+    "ExportResult", 
+    "NetcdfMetadataPatcher"
 ]
