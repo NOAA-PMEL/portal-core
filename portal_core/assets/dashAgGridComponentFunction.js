@@ -58,7 +58,6 @@ function getDropdownTriggerStyle(variant) {
         whiteSpace: 'nowrap',
     };
 }
-}
 
 function renderDropdownCaret(open) {
     return React.createElement(
