@@ -8,6 +8,7 @@ from typing import Any, Optional
 import xml.etree.ElementTree as ET
 
 import requests
+import datetime as dt
 
 from portal_core.constants import VOCABULARIES_DIR
 from portal_core.utils.logger import app_logger as log
@@ -258,4 +259,47 @@ def refresh_vocabularies(
         else:
             updated.append(filename)
 
-    return {"target_dir": str(dest_dir), "updated": updated, "failed": failed}
+    now_iso = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    status_path = dest_dir / "_status.json"
+    tmp_status = dest_dir / "_status.json.tmp"
+
+    try:
+        prev = json.loads(status_path.read_text(encoding="utf-8")) if status_path.is_file() else {}
+    except Exception:
+        prev = {}
+
+    files_status = dict(prev.get("files") or {})
+    for name in updated:
+        files_status[name] = {"status": "ok", "last_updated_at": now_iso}
+    for name in failed:
+        existing = dict(files_status.get(name) or {})
+        existing.update({"status": "failed", "last_attempt_at": now_iso})
+        files_status[name] = existing
+
+    status = {
+        "target_dir": str(dest_dir),
+        "last_run_at": now_iso,
+        "last_success_at": now_iso if not failed else prev.get("last_success_at"),
+        "updated": updated,
+        "failed": failed,
+        "files": files_status,
+    }
+
+    try:
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        with open(tmp_status, "w", encoding="utf-8") as f:
+            json.dump(status, f, indent=2, sort_keys=True)
+        os.replace(tmp_status, status_path)
+    except Exception as exc:
+        log.error("Failed to write vocabulary status manifest %s: %s", status_path, exc)
+
+    if failed:
+        log.warning(
+            "Vocabulary refresh completed with failures: updated=%s failed=%s",
+            len(updated),
+            failed,
+        )
+    else:
+        log.info("Vocabulary refresh succeeded: updated=%s failed=0", len(updated))
+
+    return status
