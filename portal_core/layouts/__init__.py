@@ -11,7 +11,7 @@ from portal_core.layouts.changes_bar import (
     diff_badge_children,
     diff_badge_style,
 )
-from portal_core.global_attrs_tab import (
+from portal_core.layouts.global_attrs_tab import (
     render_global_attr_note,
     render_field_label,
     build_global_attrs_tab,
