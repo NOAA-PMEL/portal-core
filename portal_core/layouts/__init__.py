@@ -6,6 +6,7 @@ from portal_core.layouts.wizard_layout import create_wizard_layout
 from portal_core.layouts.header import create_header
 from portal_core.layouts.metadata_modal import create_metadata_modal
 from portal_core.layouts.auth_modal import create_auth_modal
+from portal_core.layouts import diff_badge_style
 
 __all__ = [
     "get_layout",
@@ -15,5 +16,6 @@ __all__ = [
     "create_wizard_layout",
     "create_header",
     "create_metadata_modal",
-    "create_auth_modal"
+    "create_auth_modal",
+    "diff_badge_style"
     ]

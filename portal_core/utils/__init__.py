@@ -46,6 +46,7 @@ from portal_core.utils.vocabularies import (
     slim_seavox_collection,
 )
 from portal_core.utils.netcdf_patcher import ExportResult, NetcdfMetadataPatcher
+from portal_core.utils import build_metadata_diff, summarize_diff_counts
 
 __all__ = [
     'sha256sum', 
@@ -89,5 +90,7 @@ __all__ = [
     "slim_cf_standard_names",
     "slim_seavox_collection",
     "ExportResult", 
-    "NetcdfMetadataPatcher"
+    "NetcdfMetadataPatcher",
+    "build_metadata_diff", 
+    "summarize_diff_counts"
 ]
