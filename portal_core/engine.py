@@ -478,6 +478,9 @@ class NetcdfPortalEngine(PortalEngine):
     global_attr_enum_fields: dict[str, type] = {}
     variable_enum_fields: dict[str, type] = {}
 
+    # Variable attribute names whose validation problems render above the Extra attributes list.
+    extra_section_fields: set[str] = {"ancillary_variables", "units_metadata"}
+
     def get_variable_roles(self) -> dict[str, dict[str, Any]]:
         from portal_core.layouts.variables_tab import merge_variable_roles
         return merge_variable_roles(self.extra_variable_roles)
@@ -498,6 +501,36 @@ class NetcdfPortalEngine(PortalEngine):
     def tab_data_variables(self):
         from portal_core.layouts.variables_tab import build_variables_tab
         return build_variables_tab(variable_roles=self.get_variable_roles())
+
+    def netcdf_app_stores(self) -> list[Any]:
+        from dash import dcc
+        return [
+            dcc.Store(id='parsed-data-store'),
+            dcc.Store(id='metadata-load-signal-store'),
+            dcc.Store(id='edited-parsed-data-store'),
+            dcc.Store(id='original-parsed-data-store'),
+            dcc.Store(id='metadata-diff-store'),
+            dcc.Store(id='metadata-problems-store', data=[]),
+            dcc.Store(id='metadata-validation-mode', data={}),
+        ]
+
+    def app_stores(self) -> list[Any]:
+        return self.netcdf_app_stores()
+
+    def validate_metadata(
+        self,
+        current: dict[str, Any],
+        original: dict[str, Any] | None = None,
+        *,
+        global_extra_keys: list[str] | None = None,
+        filename: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Validate NetCDF metadata dict and return a list of Problem dicts."""
+        return []
+
+    def enqueue_post_save_export(self, submission_id: str) -> None:
+        """Optional hook to enqueue async bundle generation after upload, save, or carryover."""
+        return None
 
     def infer_variable_type(self, name: str) -> str | None:
         """
@@ -631,3 +664,53 @@ class NetcdfPortalEngine(PortalEngine):
     def clone_metadata(self, session, original, clone) -> None:
         from portal_core.utils.netcdf_parser import clone_netcdf_metadata
         clone_netcdf_metadata(session, original, clone)
+
+    def apply_carryover_edits(
+        self, submission_id: str, matched_edits: dict
+    ) -> tuple[dict, dict, list[dict]] | None:
+        from sqlalchemy.orm import Session
+        from portal_core.constants import postgres_engine
+        from portal_core.utils import get_data_files, app_logger as log
+        from portal_core.utils.carryover import apply_matching_edits
+        from portal_core.callbacks.netcdf_metadata_callbacks import (
+            _check_submission_ownership,
+            _persist_and_refresh_validation_counts,
+        )
+
+        _check_submission_ownership(submission_id, require_editable=False)
+
+        df_data = get_data_files(submission_id, "data")
+        filename = df_data.iloc[-1]["filename"] if not df_data.empty else None
+
+        with Session(postgres_engine) as session:
+            current = self.load_metadata(session, submission_id)
+            og = self.load_original_metadata(session, submission_id)
+            if not current or not og:
+                return None
+
+            merged = apply_matching_edits(current, matched_edits)
+            self.save_metadata(
+                session=session,
+                submission_id=submission_id,
+                netcdf_metadata_dict=merged,
+                is_new_upload=False,
+            )
+
+        merged["_submission_id"] = submission_id
+        merged["_filename"] = filename
+        og["_submission_id"] = submission_id
+        og["_filename"] = filename
+
+        problems = self.validate_metadata(merged, og, filename=filename)
+        grid_rows = _persist_and_refresh_validation_counts(submission_id, problems)
+
+        try:
+            self.enqueue_post_save_export(str(submission_id))
+        except Exception:
+            log.exception(
+                "Failed to enqueue post-carryover export for submission_id=%s",
+                submission_id,
+            )
+
+        load_signal = {**merged, "_original_dict": og}
+        return merged, load_signal, grid_rows

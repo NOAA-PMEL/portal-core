@@ -11,55 +11,12 @@ _GLOBAL_GRID_STYLE = {
     'marginBottom': '14px',
 }
 
-def render_global_attr_note(extra_text=None):
-    """Blue left-border callout explaining that fields map to NetCDF global attributes."""
-    base = "These fields map directly to global attributes in your netCDF file."
-    if extra_text:
-        base = f"{base} {extra_text}"
-    return html.Div(
-        style={
-            "display": "flex",
-            "alignItems": "flex-start",
-            "gap": "9px",
-            "backgroundColor": "#1a1a1a",
-            "border": "1px solid #4f8ef7",
-            "borderLeft": "3px solid #3faef7",
-            "borderRadius": "4px",
-            "padding": "9px 12px",
-            "marginBottom": "18px",
-            "fontSize": "11px",
-            "color": "#666",
-            "lineHeight": "1.6",
-        },
-        children=[
-            html.Span("ⓘ", style={"color": "#4f8ef7", "flexShrink": "0", "marginTop": "1px"}),
-            html.Span([
-                base + " If anything looks wrong, fix it here - or correct the attribute in the source file and re-upload. ",
-            ]),
-        ],
-    )
+_SECTION_BLOCK_STYLE = {
+    'marginTop': '22px',
+}
 
 
-def render_field_label(text: str, field_key: str):
-    """
-    Label + a hidden-by-default dot that update_field_dots() reveals when
-    metadata-diff-store shows this field as changed. field_key must match
-    a key in FIXED_GLOBAL_ATTR_FIELDS (metadata_diff.py) exactly.
-    """
-    return html.Div(
-        style={'display': 'flex', 'alignItems': 'center', 'gap': '6px', 'marginBottom': '4px'},
-        children=[
-            html.Label(text, style={**_label_style, 'marginBottom': '0'}),
-            html.Span(
-                id={'type': 'nc-field-dot', 'field': field_key},
-                className='nc-field-dot',
-                style={'display': 'none'},
-                children=[],
-            ),
-        ],
-    )
-
-def global_field_component_id(field_key: str, use_pattern_ids: bool = False):
+def global_field_component_id(field_key: str, use_pattern_ids: bool = True):
     """Return pattern-matching ID or legacy `nc-<kebab-key>` string ID."""
     if use_pattern_ids:
         return {'type': 'nc-global-field', 'field': field_key}
@@ -69,7 +26,7 @@ def global_field_component_id(field_key: str, use_pattern_ids: bool = False):
 def render_declarative_global_fields(
     global_attribute_fields: list[dict[str, Any]] | tuple[dict[str, Any], ...],
     default_section_title: str = "Identification",
-    use_pattern_ids: bool = False,
+    use_pattern_ids: bool = True,
 ) -> list:
     """
     Render portal-declared first-class global attributes grouped by section and row.
@@ -130,22 +87,36 @@ def render_declarative_global_fields(
             sec_rows.append((row_key, [block]))
 
     rendered: list = []
-    for section in sections_order:
+    for sec_idx, section in enumerate(sections_order):
+        sec_children: list = []
         if section:
-            rendered.append(_section_label(section))
-        for _, blocks in rows_by_section[section]:
-            rendered.append(
+            sec_children.append(_section_label(section))
+        section_rows = rows_by_section[section]
+        for row_idx, (_, blocks) in enumerate(section_rows):
+            is_last_row = row_idx == len(section_rows) - 1
+            sec_children.append(
                 html.Div(
-                    style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr'},
+                    style={
+                        **_GLOBAL_GRID_STYLE,
+                        'gridTemplateColumns': '1fr 1fr',
+                        'marginBottom': '0' if is_last_row else '12px',
+                    },
                     children=blocks,
                 )
             )
+        rendered.append(
+            html.Div(
+                style=_SECTION_BLOCK_STYLE if sec_idx > 0 else {},
+                children=sec_children,
+            )
+        )
     return rendered
 
 
 def build_universal_global_sections(
     declared_fields: set[str] | None = None,
-    use_pattern_ids: bool = False,
+    use_pattern_ids: bool = True,
+    has_preceding_sections: bool = False,
 ) -> list:
     """
     Universal NetCDF global attribute sections shared across portals:
@@ -155,118 +126,133 @@ def build_universal_global_sections(
     declared = set(declared_fields or ())
     cid = lambda key: global_field_component_id(key, use_pattern_ids=use_pattern_ids)
     sections: list = []
+    needs_top_gap = has_preceding_sections
 
     if 'date_created' not in declared:
-        sections.extend([
-            _section_label("File Metadata"),
+        sections.append(
             html.Div(
-                style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr'},
+                style=_SECTION_BLOCK_STYLE if needs_top_gap else {},
                 children=[
-                    _field_block(
-                        'Date created',
-                        'date_created',
-                        'date_created',
-                        dcc.Input(
-                            id=cid('date_created'),
-                            type='text',
-                            placeholder='e.g. 2016-10-11T19:19:21Z',
-                            style={**_input_style, 'fontFamily': 'monospace', 'fontSize': '12px'},
-                            debounce=True,
-                        ),
+                    _section_label("File Metadata"),
+                    html.Div(
+                        style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr', 'marginBottom': '0'},
+                        children=[
+                            _field_block(
+                                'Date created',
+                                'date_created',
+                                'date_created',
+                                dcc.Input(
+                                    id=cid('date_created'),
+                                    type='text',
+                                    placeholder='e.g. 2016-10-11T19:19:21Z',
+                                    style={**_input_style, 'fontFamily': 'monospace', 'fontSize': '12px'},
+                                    debounce=True,
+                                ),
+                            ),
+                        ],
                     ),
                 ],
-            ),
-        ])
+            )
+        )
+        needs_top_gap = True
 
     sections.extend([
-        _section_label("Spatial Coverage"),
-        html.Div([
-            html.Div(
-                style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr', 'marginBottom': '4px'},
-                children=[
-                    _coverage_field(cid('geospatial_lat_min'), 'Latitude Min', 'geospatial_lat_min', 'in degrees'),
-                    _coverage_field(cid('geospatial_lat_max'), 'Latitude Max', 'geospatial_lat_max', 'in degrees'),
-                    _coverage_field(cid('geospatial_lon_min'), 'Longitude Min', 'geospatial_lon_min', 'in degrees'),
-                    _coverage_field(cid('geospatial_lon_max'), 'Longitude Max', 'geospatial_lon_max', 'in degrees'),
-                ],
-            ),
-            html.Div(
-                style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr', 'marginBottom': '4px'},
-                children=[
-                    _coverage_field(cid('geospatial_vertical_min'), 'Vertical min', 'geospatial_vertical_min', 'e.g. 200'),
-                    _coverage_field(cid('geospatial_vertical_max'), 'Vertical max', 'geospatial_vertical_max', 'e.g. 5000'),
-                ],
-            ),
-        ]),
-        _section_label("Temporal Coverage"),
         html.Div(
-            style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr', 'marginBottom': '4px'},
+            style=_SECTION_BLOCK_STYLE if needs_top_gap else {},
             children=[
-                _field_block(
-                    'Start date',
-                    'time_coverage_start',
-                    'time_coverage_start',
-                    dcc.Input(
-                        id=cid('time_coverage_start'),
-                        type='text',
-                        placeholder='e.g. 2006-03-01T00:00:00Z',
-                        style=_input_style,
-                        debounce=True,
-                    ),
-                ),
-                _field_block(
-                    'End date',
-                    'time_coverage_end',
-                    'time_coverage_end',
-                    dcc.Input(
-                        id=cid('time_coverage_end'),
-                        type='text',
-                        placeholder='e.g. 2006-03-05T23:59:29Z',
-                        style=_input_style,
-                        debounce=True,
-                    ),
+                _section_label("Spatial Coverage"),
+                html.Div(
+                    style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr', 'marginBottom': '0'},
+                    children=[
+                        _coverage_field(cid('geospatial_lat_min'), 'Latitude Min', 'geospatial_lat_min', 'in degrees'),
+                        _coverage_field(cid('geospatial_lat_max'), 'Latitude Max', 'geospatial_lat_max', 'in degrees'),
+                        _coverage_field(cid('geospatial_lon_min'), 'Longitude Min', 'geospatial_lon_min', 'in degrees'),
+                        _coverage_field(cid('geospatial_lon_max'), 'Longitude Max', 'geospatial_lon_max', 'in degrees'),
+                        _coverage_field(cid('geospatial_vertical_min'), 'Vertical min', 'geospatial_vertical_min', 'e.g. 200'),
+                        _coverage_field(cid('geospatial_vertical_max'), 'Vertical max', 'geospatial_vertical_max', 'e.g. 5000'),
+                    ],
                 ),
             ],
         ),
-        _section_label('Additional global attributes'),
-        html.P(
-            'Any other global attributes found in the file that are not covered above.',
-            style={'color': '#555', 'fontSize': '12px', 'marginBottom': '10px'},
+        html.Div(
+            style=_SECTION_BLOCK_STYLE,
+            children=[
+                _section_label("Temporal Coverage"),
+                html.Div(
+                    style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr', 'marginBottom': '0'},
+                    children=[
+                        _field_block(
+                            'Start date',
+                            'time_coverage_start',
+                            'time_coverage_start',
+                            dcc.Input(
+                                id=cid('time_coverage_start'),
+                                type='text',
+                                placeholder='e.g. 2006-03-01T00:00:00Z',
+                                style=_input_style,
+                                debounce=True,
+                            ),
+                        ),
+                        _field_block(
+                            'End date',
+                            'time_coverage_end',
+                            'time_coverage_end',
+                            dcc.Input(
+                                id=cid('time_coverage_end'),
+                                type='text',
+                                placeholder='e.g. 2006-03-05T23:59:29Z',
+                                style=_input_style,
+                                debounce=True,
+                            ),
+                        ),
+                    ],
+                ),
+            ],
         ),
         html.Div(
-            id='nc-extra-attrs-container',
+            style=_SECTION_BLOCK_STYLE,
             children=[
+                _section_label('Additional global attributes'),
                 html.P(
-                    'No additional attributes found.',
-                    id='nc-extra-attrs-empty-msg',
+                    'Any other global attributes found in the file that are not covered above.',
+                    style={'color': '#777', 'fontSize': '12px', 'marginTop': '-4px', 'marginBottom': '12px'},
+                ),
+                html.Div(
+                    id='nc-extra-attrs-container',
+                    children=[
+                        html.P(
+                            'No additional attributes found.',
+                            id='nc-extra-attrs-empty-msg',
+                            style={
+                                'color': '#555',
+                                'fontStyle': 'italic',
+                                'fontSize': '12px',
+                                'marginBottom': '8px',
+                            },
+                        ),
+                    ],
+                ),
+                html.Button(
+                    '+ add attribute',
+                    id='btn-add-nc-extra-attr',
+                    n_clicks=0,
                     style={
-                        'color': '#555',
-                        'fontStyle': 'italic',
-                        'fontSize': '12px',
-                        'marginBottom': '8px',
+                        'backgroundColor': 'rgba(79,142,247,.05)',
+                        'border': f'1px dashed {_BORDER_COLOR}',
+                        'borderRadius': '4px',
+                        'color': '#4f8ef7',
+                        'cursor': 'pointer',
+                        'fontSize': '11px',
+                        'fontWeight': '600',
+                        'padding': '5px 12px',
+                        'fontFamily': 'inherit',
+                        'marginTop': '8px',
+                        'transition': 'all 0.2s ease',
                     },
                 ),
+                dcc.Store(id='nc-extra-attrs-store', data=[]),
             ],
         ),
-        html.Button(
-            '+ add attribute',
-            id='btn-add-nc-extra-attr',
-            n_clicks=0,
-            style={
-                'backgroundColor': 'rgba(79,142,247,.05)',
-                'border': f'1px dashed {_BORDER_COLOR}',
-                'borderRadius': '4px',
-                'color': '#4f8ef7',
-                'cursor': 'pointer',
-                'fontSize': '11px',
-                'fontWeight': '600',
-                'padding': '5px 12px',
-                'fontFamily': 'inherit',
-                'marginTop': '8px',
-                'transition': 'all 0.2s ease',
-            },
-        ),
-        dcc.Store(id='nc-extra-attrs-store', data=[]),
     ])
     return sections
 
@@ -283,7 +269,7 @@ def build_global_attrs_tab(
     portal_sections: list = None,
     universal_sections: list = None,
     include_universal: bool = True,
-    use_pattern_ids: bool = False,
+    use_pattern_ids: bool = True,
 ):
     """
     Reusable Global Attributes modal tab container.
@@ -302,6 +288,7 @@ def build_global_attrs_tab(
         render_global_attr_note(extra_text=extra_note),
     ]
     declared_keys = {spec['field'] for spec in (global_attribute_fields or [])}
+    has_preceding = False
     if global_attribute_fields:
         children.extend(
             render_declarative_global_fields(
@@ -310,8 +297,10 @@ def build_global_attrs_tab(
                 use_pattern_ids=use_pattern_ids,
             )
         )
+        has_preceding = True
     if portal_sections:
         children.extend(portal_sections)
+        has_preceding = True
     if universal_sections is not None:
         children.extend(universal_sections)
     elif include_universal:
@@ -319,6 +308,7 @@ def build_global_attrs_tab(
             build_universal_global_sections(
                 declared_fields=declared_keys,
                 use_pattern_ids=use_pattern_ids,
+                has_preceding_sections=has_preceding,
             )
         )
     return html.Div(children=children)
