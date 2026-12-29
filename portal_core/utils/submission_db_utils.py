@@ -412,3 +412,28 @@ def get_oads_metadata_id(session, submission_id: str) -> Optional[int]:
         OadsMetadata.submission_id == submission_id
     )
     return session.execute(stmt).scalar_one_or_none()
+
+def _persist_and_refresh_validation_counts(
+    submission_id: str,
+    problems: list[dict],
+) -> list[dict]:
+    """Persist error/warning counts for a submission and return refreshed grid rows."""
+    from dash import no_update
+    from sqlalchemy.orm import Session
+    from portal_core.constants import postgres_engine
+    from portal_core.models import Submission
+
+    error_count = sum(1 for p in problems if p.get("severity") == "error")
+    warning_count = sum(1 for p in problems if p.get("severity") == "warning")
+    update_submission_validation_counts(submission_id, error_count, warning_count)
+
+    with Session(postgres_engine) as session:
+        sub = session.get(Submission, submission_id)
+        if sub is None:
+            return no_update
+        dashboard_user_id = sub.dashboard_user_id
+
+    df = get_submissions_with_file_lists(dashboard_user_id, "")
+    if not df.empty:
+        df = df.sort_values(by="date_created", ascending=False)
+    return df.to_dict("records")

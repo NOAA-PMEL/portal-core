@@ -134,3 +134,16 @@ def require_submission_access(
             )
 
     return submission
+
+def _check_submission_ownership(
+    submission_id: str, *, require_editable: bool = False
+) -> None:
+    """Resolve current user from session and verify submission ownership."""
+    from sqlalchemy.orm import Session
+    from portal_core.constants import postgres_engine
+
+    with Session(postgres_engine) as session:
+        user = get_or_create_current_user(session)
+        require_submission_access(
+            session, submission_id, user, require_editable=require_editable
+        )
