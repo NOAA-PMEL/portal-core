@@ -448,3 +448,87 @@ class PortalEngine:
     def __repr__(self) -> str: 
         return f"<{type(self).__name__} name={self.name!r}"
 
+class NetcdfPortalEngine(PortalEngine):
+    """
+    Base engine for NetCDF metadata curation portals.
+
+    Subclasses stay thin by overriding declarative attributes for their domain's
+    first-class global attributes, variable roles/colors, and enum validation
+    maps—leaving tabular portals on plain PortalEngine untouched.
+    """
+
+    # Portal-specific first-class global attributes (stored in portal_global_attrs JSONB).
+    # Example (OceanSITES):
+    #   ("site_code", "platform_code", "data_mode", "data_type", "format_version", "update_interval")
+    global_attr_fields: tuple[str, ...] = ()
+
+    # Universal variable role colors; subclasses can extend with domain roles.
+    variable_role_colors: dict[str, str] = {
+        "data": "#b968e0",        # Purple (Data)
+        "coordinate": "#38d9a9",  # Teal (Coord)
+    }
+
+    # Optional field_name -> Enum class maps used by find_enum_issues().
+    global_attr_enum_fields: dict[str, type] = {}
+    variable_enum_fields: dict[str, type] = {}
+
+    def infer_variable_type(self, name: str) -> str | None:
+        """
+        Return a portal-specific variable role for `name` (e.g. 'qc', 'dm'),
+        or None to let the generic parser classify it as 'coordinate' or 'data'.
+        """
+        return None
+
+    def collect_special_variables(self, variables: list[dict[str, Any]]) -> dict[str, str]:
+        """
+        Optional second-pass hook returning {var_name: role} for cross-variable
+        patterns (such as OceanSITES §5.3 umbrella/ancillary instrument variables).
+        """
+        return {}
+
+    def modal_header_extras(self) -> list[Any]:
+        from portal_core.layouts import modal_header
+        return [modal_header.create_modal_filename_badge()]
+
+    def modal_after_header(self) -> list[Any]:
+        from portal_core.layouts import changes_bar
+        return [changes_bar.create_changes_bar(), changes_bar.create_changes_ledger()]
+
+    def sidebar_tab_extras(self, tab: dict[str, Any]) -> list[Any]:
+        from portal_core.layouts import changes_bar
+        return [changes_bar.create_tab_count_badge(tab)]
+
+    def preview_var_colors(self, filepath: str) -> dict[str, str]:
+        if not filepath or not filepath.endswith(".nc"):
+            return {}
+        try:
+            import xarray as xr
+
+            with xr.open_dataset(filepath) as ds:
+                var_records: list[dict[str, Any]] = []
+                var_types: dict[str, str] = {}
+
+                for name in ds.coords:
+                    var_types[str(name)] = "coordinate"
+
+                for name, da in ds.data_vars.items():
+                    name_str = str(name)
+                    vtype = self.infer_variable_type(name_str) or "data"
+                    var_types[name_str] = vtype
+                    var_records.append({
+                        "name": name_str,
+                        "var_type": vtype,
+                        "attributes": dict(da.attrs),
+                    })
+
+                for vname, role in self.collect_special_variables(var_records).items():
+                    if var_types.get(vname) == "data":
+                        var_types[vname] = role
+
+                return {
+                    name: self.variable_role_colors[vtype]
+                    for name, vtype in var_types.items()
+                    if vtype in self.variable_role_colors
+                }
+        except Exception:
+            return {}
