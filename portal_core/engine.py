@@ -532,3 +532,68 @@ class NetcdfPortalEngine(PortalEngine):
                 }
         except Exception:
             return {}
+
+    parser_class = None
+
+    def parse_netcdf(self, filepath: str) -> dict[str, Any]:
+        from portal_core.utils.netcdf_parser import NetcdfParser
+        cls = self.parser_class or NetcdfParser
+        return cls(filepath, portal_global_attrs=self.global_attr_fields).metadata_dict
+
+    def save_metadata(
+        self,
+        session,
+        submission_id: str,
+        netcdf_metadata_dict: dict[str, Any],
+        **kwargs,
+    ) -> list[dict[str, Any]]:
+        from portal_core.utils.netcdf_parser import save_netcdf_metadata
+        return save_netcdf_metadata(
+            session=session,
+            submission_id=submission_id,
+            netcdf_metadata_dict=netcdf_metadata_dict,
+            portal_global_attr_fields=self.global_attr_fields,
+            global_enum_fields=self.global_attr_enum_fields,
+            variable_enum_fields=self.variable_enum_fields,
+            **kwargs,
+        )
+
+    def load_metadata(self, session, submission_id: str) -> dict[str, Any] | None:
+        from portal_core.utils.netcdf_parser import load_netcdf_metadata
+        return load_netcdf_metadata(
+            session=session,
+            submission_id=submission_id,
+            portal_global_attr_fields=self.global_attr_fields,
+            infer_variable_type=self.infer_variable_type,
+        )
+
+    def load_original_metadata(self, session, submission_id: str) -> dict[str, Any] | None:
+        from portal_core.utils.netcdf_parser import load_original_netcdf_metadata
+        return load_original_netcdf_metadata(
+            session=session,
+            submission_id=submission_id,
+            infer_variable_type=self.infer_variable_type,
+        )
+
+    def build_diff(
+        self,
+        original: dict[str, Any],
+        current: dict[str, Any],
+        issues: list | None = None,
+    ) -> dict[str, Any]:
+        from portal_core.utils.metadata_diff import (
+            UNIVERSAL_GLOBAL_ATTR_FIELDS,
+            build_metadata_diff,
+        )
+        return build_metadata_diff(
+            original,
+            current,
+            issues=issues,
+            fixed_global_fields=tuple(self.global_attr_fields) + UNIVERSAL_GLOBAL_ATTR_FIELDS,
+            global_enum_fields=self.global_attr_enum_fields,
+            variable_enum_fields=self.variable_enum_fields,
+        )
+
+    def clone_metadata(self, session, original, clone) -> None:
+        from portal_core.utils.netcdf_parser import clone_netcdf_metadata
+        clone_netcdf_metadata(session, original, clone)

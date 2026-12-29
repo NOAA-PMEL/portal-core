@@ -21,6 +21,14 @@ FIXED_VARIABLE_FIELDS = (
     "axis", "flag_values", "flag_meanings",
 )
 
+_RESERVED_GLOBAL_KEYS = {
+    "extra_global_attrs",
+    "portal_global_attrs",
+    "og_netcdf_metadata",
+    "id",
+    "oads_metadata_id",
+}
+
 def _normalize_dimensions(value):
     """Normalize list/tuple/string dimension specs into a canonical space-separated
     string while preserving exact dimension order (e.g. 'DEPTH TIME' != 'TIME DEPTH').
@@ -176,27 +184,32 @@ def _find_enum_issues_in_dict(original: dict, current: dict, enum_field_map: dic
         })
     return issues
 
-def diff_global_attributes(original: dict, current: dict) -> dict:
+def diff_global_attributes(
+    original: dict,
+    current: dict,
+    fixed_fields: tuple[str, ...] | None = None,
+) -> dict:
     """
-    Compares two 'global attributes' dicts (same shape as 
-    _global_attrs_row_to_dict / parser.metadata_dict["global_attributes"])
-    and returns:
-
+    Compares two 'global_attributes' dicts and returns:
         {
             "changed": [{"field": str, "original": Any, "current": Any}, ...],
-            "added": [{"field": str, "current": Any}, ...],     # extra_global_attrs only
-            "removed" : [{"field": str, "original" Any}, ...],  # extra_global_attrs only
-            }
-
-    Fixed-schema fields (site_code, data_mode, etc) can only ever be "changed" --
-    they always exist as keys, even if the value is None. Only extra_global_attrs
-    keys (free-form JSONB) can be truly added or removed.
+            "added":   [{"field": str, "current": Any}, ...],     # extra_global_attrs only
+            "removed": [{"field": str, "original": Any}, ...],    # extra_global_attrs only
+        }
     """
     original = original or {}
     current = current or {}
 
+    ordered_fields = list(fixed_fields or UNIVERSAL_GLOBAL_ATTR_FIELDS)
+    seen = set(ordered_fields)
+    for source in (original, current):
+        for key in source.keys():
+            if key not in seen and key not in _RESERVED_GLOBAL_KEYS and not key.startswith("_"):
+                ordered_fields.append(key)
+                seen.add(key)
+
     changed = []
-    for field in FIXED_GLOBAL_ATTR_FIELDS:
+    for field in ordered_fields:
         orig_val = _normalize(original.get(field))
         curr_val = _normalize(current.get(field))
         if not _is_equal(orig_val, curr_val):
@@ -209,7 +222,6 @@ def diff_global_attributes(original: dict, current: dict) -> dict:
         {"field": f"extra_global_attrs.{key}", "current": curr_extra[key]}
         for key in curr_extra.keys() - orig_extra.keys()
     ]
-
     removed = [
         {"field": f"extra_global_attrs.{key}", "original": orig_extra[key]}
         for key in orig_extra.keys() - curr_extra.keys()
@@ -221,7 +233,7 @@ def diff_global_attributes(original: dict, current: dict) -> dict:
             changed.append({
                 "field": f"extra_global_attrs.{key}",
                 "original": orig_val,
-                "current": curr_val
+                "current": curr_val,
             })
 
     return {"changed": changed, "added": added, "removed": removed}
@@ -335,9 +347,17 @@ def diff_dimensions(original: list, current: list) -> dict:
     return {"changed": changed, "added": added, "removed": removed}
 
 
-def build_metadata_diff(original: dict, current: dict, issues: list = None) -> dict:
+def build_metadata_diff(
+    original: dict,
+    current: dict,
+    issues: list = None,
+    *,
+    fixed_global_fields: tuple[str, ...] | None = None,
+    global_enum_fields: dict | None = None,
+    variable_enum_fields: dict | None = None,
+) -> dict:
     """
-    Top-level entry point: combines the global-attribute diff, file-level dimensions
+    Top-level entry point: combines global-attribute diff, file-level dimensions
     diff, variable diff, and enum-validation issues into one structure for the UI.
     """
     original = original or {}
@@ -346,7 +366,9 @@ def build_metadata_diff(original: dict, current: dict, issues: list = None) -> d
     initial_baseline = original.get("_initial_netcdf_metadata") or original
 
     global_diff = diff_global_attributes(
-        initial_baseline.get("global_attributes"), current.get("global_attributes")
+        initial_baseline.get("global_attributes"),
+        current.get("global_attributes"),
+        fixed_fields=fixed_global_fields,
     )
     dimensions_diff = diff_dimensions(
         initial_baseline.get("dimensions"), current.get("dimensions")
@@ -354,13 +376,18 @@ def build_metadata_diff(original: dict, current: dict, issues: list = None) -> d
     variables_diff = diff_variables(
         initial_baseline.get("variables"), current.get("variables")
     )
-    issues = find_enum_issues(initial_baseline, current)
+    resolved_issues = find_enum_issues(
+        initial_baseline,
+        current,
+        global_enum_fields=global_enum_fields,
+        variable_enum_fields=variable_enum_fields,
+    )
 
     diff = {
         "global_attributes": global_diff,
         "dimensions": dimensions_diff,
         "variables": variables_diff,
-        "issues": issues,
+        "issues": resolved_issues,
         "file_history": original.get("_file_history") or [],
     }
 
