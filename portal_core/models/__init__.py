@@ -19,7 +19,10 @@ from portal_core.models.metadata import (
     FileScanStatus,
     DeliveryAttempt,
     PersonOrganization,
-    OadsMetadataSchema
+    OadsMetadataSchema,
+    NetcdfGlobalAttributes,
+    NetcdfDimension,
+    NetcdfVariable
 )
 from portal_core.models.base import Base
 from portal_core.models.shared import db
@@ -47,5 +50,8 @@ __all__ = [
     "DeliveryAttempt",
     "PersonOrganization",
     "OadsMetadataSchema",
-    "db"
+    "db",
+    "NetcdfGlobalAttributes",
+    "NetcdfDimension",
+    "NetcdfVariable"
 ]
