@@ -15,6 +15,53 @@ _SECTION_BLOCK_STYLE = {
     'marginTop': '22px',
 }
 
+def render_global_attr_note(extra_text=None):
+    """Blue left-border callout explaining that fields map to NetCDF global attributes."""
+    base = "These fields map directly to global attributes in your netCDF file."
+    if extra_text:
+        base = f"{base} {extra_text}"
+    return html.Div(
+        style={
+            "display": "flex",
+            "alignItems": "flex-start",
+            "gap": "9px",
+            "backgroundColor": "#1a1a1a",
+            "border": "1px solid #4f8ef7",
+            "borderLeft": "3px solid #3faef7",
+            "borderRadius": "4px",
+            "padding": "9px 12px",
+            "marginBottom": "18px",
+            "fontSize": "11px",
+            "color": "#666",
+            "lineHeight": "1.6",
+        },
+        children=[
+            html.Span("ⓘ", style={"color": "#4f8ef7", "flexShrink": "0", "marginTop": "1px"}),
+            html.Span([
+                base + " If anything looks wrong, fix it here - or correct the attribute in the source file and re-upload. ",
+            ]),
+        ],
+    )
+
+
+def render_field_label(text: str, field_key: str):
+    """
+    Label + a hidden-by-default dot that update_field_dots() reveals when
+    metadata-diff-store shows this field as changed. field_key must match
+    a key in FIXED_GLOBAL_ATTR_FIELDS (metadata_diff.py) exactly.
+    """
+    return html.Div(
+        style={"display": "flex", "alignItems": "center", "gap": "6px", "marginBottom": "4px"},
+        children=[
+            html.Label(text, style={**_label_style, "marginBottom": "0"}),
+            html.Span(
+                id={"type": "nc-field-dot", "field": field_key},
+                className="nc-field-dot",
+                style={"display": "none"},
+                children=[],
+            ),
+        ],
+    )
 
 def global_field_component_id(field_key: str, use_pattern_ids: bool = True):
     """Return pattern-matching ID or legacy `nc-<kebab-key>` string ID."""
