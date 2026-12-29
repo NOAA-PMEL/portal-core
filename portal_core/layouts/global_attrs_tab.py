@@ -35,15 +35,20 @@ def render_global_attr_note(extra_text=None):
 
 
 def render_field_label(text: str, field_key: str):
-    """Label paired with the hidden-by-default diff badge revealed by metadata-diff-store."""
+    """
+    Label + a hidden-by-default dot that update_field_dots() reveals when
+    metadata-diff-store shows this field as changed. field_key must match
+    a key in FIXED_GLOBAL_ATTR_FIELDS (metadata_diff.py) exactly.
+    """
     return html.Div(
-        style={"display": "flex", "alignItems": "center", "gap": "6px", "marginBottom": "4px"},
+        style={'display': 'flex', 'alignItems': 'center', 'gap': '6px', 'marginBottom': '4px'},
         children=[
-            html.Label(text, style={**_label_style, "marginBottom": "0"}),
+            html.Label(text, style={**_label_style, 'marginBottom': '0'}),
             html.Span(
-                id={"type": "nc-field-dot", "field": field_key},
-                style=diff_badge_style(visible=False),
-                children=diff_badge_children(),
+                id={'type': 'nc-field-dot', 'field': field_key},
+                className='nc-field-dot',
+                style={'display': 'none'},
+                children=[],
             ),
         ],
     )
