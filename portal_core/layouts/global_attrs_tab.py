@@ -1,3 +1,4 @@
+from typing import Optional
 from dash import html, dcc
 from portal_core.constants import _BORDER_COLOR, _input_style, _label_style
 from portal_core.layouts.changes_bar import diff_badge_children, diff_badge_style
