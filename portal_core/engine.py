@@ -462,15 +462,42 @@ class NetcdfPortalEngine(PortalEngine):
     #   ("site_code", "platform_code", "data_mode", "data_type", "format_version", "update_interval")
     global_attr_fields: tuple[str, ...] = ()
 
-    # Universal variable role colors; subclasses can extend with domain roles.
+    # Declarative UI specs driving the Global Attributes modal tab's domain section.
+    global_attribute_section_title: str = "Identification"
+    global_attribute_fields: tuple[dict[str, Any], ...] = ()
+
+    # Universal variable role colors; subclasses can declare extra_variable_roles
+    # (which include label, color, and field specs) or override variable_role_colors.
     variable_role_colors: dict[str, str] = {
         "data": "#b968e0",        # Purple (Data)
         "coordinate": "#38d9a9",  # Teal (Coord)
     }
+    extra_variable_roles: dict[str, dict[str, Any]] = {}
 
     # Optional field_name -> Enum class maps used by find_enum_issues().
     global_attr_enum_fields: dict[str, type] = {}
     variable_enum_fields: dict[str, type] = {}
+
+    def get_variable_roles(self) -> dict[str, dict[str, Any]]:
+        from portal_core.layouts.variables_tab import merge_variable_roles
+        return merge_variable_roles(self.extra_variable_roles)
+
+    def metadata_tabs(self) -> list[dict[str, Any]]:
+        return [
+            {"id": "about_this_file", "label": "Global Attributes", "icon": "🗃️"},
+            {"id": "data_variables", "label": "Variables", "icon": "🏷️"},
+        ]
+
+    def tab_about_this_file(self):
+        from portal_core.layouts.global_attrs_tab import build_global_attrs_tab
+        return build_global_attrs_tab(
+            global_attribute_fields=self.global_attribute_fields,
+            section_title=self.global_attribute_section_title,
+        )
+
+    def tab_data_variables(self):
+        from portal_core.layouts.variables_tab import build_variables_tab
+        return build_variables_tab(variable_roles=self.get_variable_roles())
 
     def infer_variable_type(self, name: str) -> str | None:
         """
@@ -504,6 +531,13 @@ class NetcdfPortalEngine(PortalEngine):
         try:
             import xarray as xr
 
+            role_colors = {
+                role: cfg["color"]
+                for role, cfg in self.get_variable_roles().items()
+                if cfg.get("color")
+            }
+            role_colors.update(self.variable_role_colors)
+
             with xr.open_dataset(filepath) as ds:
                 var_records: list[dict[str, Any]] = []
                 var_types: dict[str, str] = {}
@@ -526,9 +560,9 @@ class NetcdfPortalEngine(PortalEngine):
                         var_types[vname] = role
 
                 return {
-                    name: self.variable_role_colors[vtype]
+                    name: role_colors[vtype]
                     for name, vtype in var_types.items()
-                    if vtype in self.variable_role_colors
+                    if vtype in role_colors
                 }
         except Exception:
             return {}

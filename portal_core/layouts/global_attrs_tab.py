@@ -1,9 +1,15 @@
-from typing import Optional
+from typing import Any, Optional
 from dash import html, dcc
-from portal_core.constants import _BORDER_COLOR, _input_style, _label_style
+from portal_core.constants import _BORDER_COLOR, _dropdown_style, _input_style, _label_style
 from portal_core.layouts.changes_bar import diff_badge_children, diff_badge_style
 from portal_core.utils import _section_label
 
+_GLOBAL_GRID_STYLE = {
+    'display': 'grid',
+    'gap': '12px',
+    'maxWidth': '480px',
+    'marginBottom': '14px',
+}
 
 def render_global_attr_note(extra_text=None):
     """Blue left-border callout explaining that fields map to NetCDF global attributes."""
@@ -53,6 +59,217 @@ def render_field_label(text: str, field_key: str):
         ],
     )
 
+def global_field_component_id(field_key: str, use_pattern_ids: bool = False):
+    """Return pattern-matching ID or legacy `nc-<kebab-key>` string ID."""
+    if use_pattern_ids:
+        return {'type': 'nc-global-field', 'field': field_key}
+    return f"nc-{field_key.replace('_', '-')}"
+
+
+def render_declarative_global_fields(
+    global_attribute_fields: list[dict[str, Any]] | tuple[dict[str, Any], ...],
+    default_section_title: str = "Identification",
+    use_pattern_ids: bool = False,
+) -> list:
+    """
+    Render portal-declared first-class global attributes grouped by section and row.
+    Each spec supports:
+      field, label, nc_key (optional), kind ('text'|'dropdown'),
+      placeholder, options, clearable, monospace, section, row.
+    """
+    if not global_attribute_fields:
+        return []
+
+    sections_order: list[str] = []
+    rows_by_section: dict[str, list[tuple[Any, list]]] = {}
+
+    for spec in global_attribute_fields:
+        field_key = spec['field']
+        nc_key = spec.get('nc_key', field_key)
+        label = spec['label']
+        section = spec.get('section', default_section_title)
+        row_key = spec.get('row', 0)
+        comp_id = spec.get('id') or global_field_component_id(
+            field_key, use_pattern_ids=use_pattern_ids
+        )
+
+        if spec.get('kind', 'text') == 'dropdown':
+            raw_opts = spec.get('options')
+            options = list(raw_opts() if callable(raw_opts) else (raw_opts or []))
+            component = dcc.Dropdown(
+                id=comp_id,
+                options=options,
+                placeholder=spec.get('placeholder', 'Select...'),
+                clearable=bool(spec.get('clearable', False)),
+                style=_dropdown_style,
+            )
+        else:
+            input_style = (
+                {**_input_style, 'fontFamily': 'monospace', 'fontSize': '12px'}
+                if spec.get('monospace')
+                else _input_style
+            )
+            component = dcc.Input(
+                id=comp_id,
+                type='text',
+                placeholder=spec.get('placeholder', ''),
+                style=input_style,
+                debounce=True,
+            )
+
+        block = _field_block(label, nc_key, field_key, component)
+
+        if section not in rows_by_section:
+            sections_order.append(section)
+            rows_by_section[section] = []
+
+        sec_rows = rows_by_section[section]
+        if sec_rows and sec_rows[-1][0] == row_key:
+            sec_rows[-1][1].append(block)
+        else:
+            sec_rows.append((row_key, [block]))
+
+    rendered: list = []
+    for section in sections_order:
+        if section:
+            rendered.append(_section_label(section))
+        for _, blocks in rows_by_section[section]:
+            rendered.append(
+                html.Div(
+                    style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr'},
+                    children=blocks,
+                )
+            )
+    return rendered
+
+
+def build_universal_global_sections(
+    declared_fields: set[str] | None = None,
+    use_pattern_ids: bool = False,
+) -> list:
+    """
+    Universal NetCDF global attribute sections shared across portals:
+    optional `date_created` fallback, Spatial Coverage, Temporal Coverage,
+    and Additional global attributes (+ `nc-extra-attrs-store`).
+    """
+    declared = set(declared_fields or ())
+    cid = lambda key: global_field_component_id(key, use_pattern_ids=use_pattern_ids)
+    sections: list = []
+
+    if 'date_created' not in declared:
+        sections.extend([
+            _section_label("File Metadata"),
+            html.Div(
+                style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr'},
+                children=[
+                    _field_block(
+                        'Date created',
+                        'date_created',
+                        'date_created',
+                        dcc.Input(
+                            id=cid('date_created'),
+                            type='text',
+                            placeholder='e.g. 2016-10-11T19:19:21Z',
+                            style={**_input_style, 'fontFamily': 'monospace', 'fontSize': '12px'},
+                            debounce=True,
+                        ),
+                    ),
+                ],
+            ),
+        ])
+
+    sections.extend([
+        _section_label("Spatial Coverage"),
+        html.Div([
+            html.Div(
+                style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr', 'marginBottom': '4px'},
+                children=[
+                    _coverage_field(cid('geospatial_lat_min'), 'Latitude Min', 'geospatial_lat_min', 'in degrees'),
+                    _coverage_field(cid('geospatial_lat_max'), 'Latitude Max', 'geospatial_lat_max', 'in degrees'),
+                    _coverage_field(cid('geospatial_lon_min'), 'Longitude Min', 'geospatial_lon_min', 'in degrees'),
+                    _coverage_field(cid('geospatial_lon_max'), 'Longitude Max', 'geospatial_lon_max', 'in degrees'),
+                ],
+            ),
+            html.Div(
+                style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr', 'marginBottom': '4px'},
+                children=[
+                    _coverage_field(cid('geospatial_vertical_min'), 'Vertical min', 'geospatial_vertical_min', 'e.g. 200'),
+                    _coverage_field(cid('geospatial_vertical_max'), 'Vertical max', 'geospatial_vertical_max', 'e.g. 5000'),
+                ],
+            ),
+        ]),
+        _section_label("Temporal Coverage"),
+        html.Div(
+            style={**_GLOBAL_GRID_STYLE, 'gridTemplateColumns': '1fr 1fr', 'marginBottom': '4px'},
+            children=[
+                _field_block(
+                    'Start date',
+                    'time_coverage_start',
+                    'time_coverage_start',
+                    dcc.Input(
+                        id=cid('time_coverage_start'),
+                        type='text',
+                        placeholder='e.g. 2006-03-01T00:00:00Z',
+                        style=_input_style,
+                        debounce=True,
+                    ),
+                ),
+                _field_block(
+                    'End date',
+                    'time_coverage_end',
+                    'time_coverage_end',
+                    dcc.Input(
+                        id=cid('time_coverage_end'),
+                        type='text',
+                        placeholder='e.g. 2006-03-05T23:59:29Z',
+                        style=_input_style,
+                        debounce=True,
+                    ),
+                ),
+            ],
+        ),
+        _section_label('Additional global attributes'),
+        html.P(
+            'Any other global attributes found in the file that are not covered above.',
+            style={'color': '#555', 'fontSize': '12px', 'marginBottom': '10px'},
+        ),
+        html.Div(
+            id='nc-extra-attrs-container',
+            children=[
+                html.P(
+                    'No additional attributes found.',
+                    id='nc-extra-attrs-empty-msg',
+                    style={
+                        'color': '#555',
+                        'fontStyle': 'italic',
+                        'fontSize': '12px',
+                        'marginBottom': '8px',
+                    },
+                ),
+            ],
+        ),
+        html.Button(
+            '+ add attribute',
+            id='btn-add-nc-extra-attr',
+            n_clicks=0,
+            style={
+                'backgroundColor': 'rgba(79,142,247,.05)',
+                'border': f'1px dashed {_BORDER_COLOR}',
+                'borderRadius': '4px',
+                'color': '#4f8ef7',
+                'cursor': 'pointer',
+                'fontSize': '11px',
+                'fontWeight': '600',
+                'padding': '5px 12px',
+                'fontFamily': 'inherit',
+                'marginTop': '8px',
+                'transition': 'all 0.2s ease',
+            },
+        ),
+        dcc.Store(id='nc-extra-attrs-store', data=[]),
+    ])
+    return sections
+
 
 def build_global_attrs_tab(
     title: str = "Global Attributes",
@@ -61,13 +278,17 @@ def build_global_attrs_tab(
         "Correct any values that look wrong before saving."
     ),
     extra_note: str = None,
+    global_attribute_fields: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
+    section_title: str = "Identification",
     portal_sections: list = None,
     universal_sections: list = None,
+    include_universal: bool = True,
+    use_pattern_ids: bool = False,
 ):
     """
     Reusable Global Attributes modal tab container.
-    Portals inject domain-specific sections (e.g., OceanSITES Identification)
-    via `portal_sections` while keeping universal NetCDF sections shared.
+    Portals declare domain fields via `global_attribute_fields` while universal
+    spatial, temporal, `date_created`, and extra-attribute sections render automatically.
     """
     children = [
         html.Div(
@@ -80,10 +301,26 @@ def build_global_attrs_tab(
         html.P(description, style={"color": "#999", "marginBottom": "20px"}),
         render_global_attr_note(extra_text=extra_note),
     ]
+    declared_keys = {spec['field'] for spec in (global_attribute_fields or [])}
+    if global_attribute_fields:
+        children.extend(
+            render_declarative_global_fields(
+                global_attribute_fields,
+                default_section_title=section_title,
+                use_pattern_ids=use_pattern_ids,
+            )
+        )
     if portal_sections:
         children.extend(portal_sections)
-    if universal_sections:
+    if universal_sections is not None:
         children.extend(universal_sections)
+    elif include_universal:
+        children.extend(
+            build_universal_global_sections(
+                declared_fields=declared_keys,
+                use_pattern_ids=use_pattern_ids,
+            )
+        )
     return html.Div(children=children)
 
 # -----------------------------------------------------------------------------
