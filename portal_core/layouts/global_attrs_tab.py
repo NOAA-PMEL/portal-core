@@ -108,7 +108,7 @@ def _field_block(label: str, nc_key: str, field_key: str, component):
         id={'type': 'nc-field-wrap', 'field': field_key},
         className='nc-field-wrap',
         children=[
-            _field_label(label, field_key),
+            render_field_label(label, field_key),
             _nc_key(nc_key),
             component,
             html.Div(
