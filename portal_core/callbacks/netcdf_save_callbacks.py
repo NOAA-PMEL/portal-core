@@ -1028,4 +1028,267 @@ def register_netcdf_save_callbacks(app, portal) -> None:
         triggered_props = {t.get("prop_id") for t in (ctx.triggered or [])}
         mounted_global_uids = {i["index"] for i in (extra_attr_key_ids or [])}
         expected_global_uids = {
-            e["uid"] for e in (
+            e["uid"] for e in (extra_attrs_store or []) if not e.get("removed")
+        }
+        mounted_var_store_uids = {i["index"] for i in (var_extra_store_ids or [])}
+        expected_var_uids = {v["uid"] for v in (vars_store or []) if v.get("uid")}
+        if (
+            not vars_store
+            or "nc-vars-store.data" in triggered_props
+            or current_edited_data.get("_submission_id") != submission_id
+            or not expected_global_uids.issubset(mounted_global_uids)
+            or not expected_var_uids.issubset(mounted_var_store_uids)
+        ):
+            raise PreventUpdate
+
+        var_extra_stores = [
+            {"id": i, "data": d} for i, d in zip(var_extra_store_ids, var_extra_store_data)
+        ]
+
+        global_attributes = build_global_attributes_dict_from_fields(
+            global_field_ids=global_field_ids,
+            global_field_values=global_field_values,
+            extra_attr_key_ids=extra_attr_key_ids,
+            extra_attr_key_values=extra_attr_key_values,
+            extra_attr_value_ids=extra_attr_value_ids,
+            extra_attr_value_values=extra_attr_value_values,
+            extra_attrs_store=extra_attrs_store,
+        )
+
+        variables = build_variables_list(
+            vars_store=vars_store,
+            standard_name_ids=standard_name_ids,
+            standard_name_values=standard_name_values,
+            long_name_ids=long_name_ids,
+            long_name_values=long_name_values,
+            units_ids=units_ids,
+            units_values=units_values,
+            fill_value_ids=fill_value_ids,
+            fill_value_values=fill_values_values,
+            coordinate_ids=coordinate_ids,
+            coordinate_values=coordinate_values,
+            axis_ids=axis_ids,
+            axis_values=axis_values,
+            flag_values_ids=flag_values_ids,
+            flag_values_values=flag_values_values,
+            flag_meanings_ids=flag_meanings_ids,
+            flag_meanings_values=flag_meanings_values,
+            var_extra_attr_key_ids=var_extra_attr_key_ids,
+            var_extra_attr_key_values=var_extra_attr_key_values,
+            var_extra_attr_value_ids=var_extra_attr_value_ids,
+            var_extra_attr_value_values=var_extra_attr_value_values,
+            var_extra_stores=var_extra_stores,
+            variable_roles=variable_roles,
+        )
+
+        next_edited_data = {
+            **current_edited_data,
+            "global_attributes": global_attributes,
+            "variables": variables,
+            "_global_extra_keys": _active_global_extra_keys(
+                extra_attr_key_ids, extra_attr_key_values, extra_attrs_store
+            ),
+        }
+
+        has_matching_orig = (
+            isinstance(original_data, dict)
+            and original_data.get("_submission_id") == submission_id
+        )
+        next_diff = (
+            portal.build_diff(original_data, next_edited_data)
+            if has_matching_orig
+            else no_update
+        )
+        next_problems = portal.validate_metadata(
+            next_edited_data,
+            original_data if has_matching_orig else None,
+            global_extra_keys=next_edited_data.get("_global_extra_keys"),
+            filename=next_edited_data.get("_filename"),
+        )
+        for p in next_problems:
+            p["_submission_id"] = submission_id
+
+        return next_edited_data, next_diff, next_problems
+
+    @app.callback(
+        Output("metadata-diff-store", "data"),
+        Input("original-parsed-data-store", "data"),
+        State("edited-parsed-data-store", "data"),
+        prevent_initial_call=True,
+    )
+    def compute_metadata_diff(original, current):
+        if not original or not current:
+            return None
+        if original.get("_submission_id") != current.get("_submission_id"):
+            raise PreventUpdate
+        return portal.build_diff(original, current)
+
+    @app.callback(
+        Output("metadata-problems-store", "data"),
+        Input("original-parsed-data-store", "data"),
+        State("edited-parsed-data-store", "data"),
+        prevent_initial_call=True,
+    )
+    def compute_metadata_problems(original, current):
+        if not current:
+            return []
+        sub_id = current.get("_submission_id")
+        if (
+            original
+            and original.get("_submission_id")
+            and sub_id
+            and original.get("_submission_id") != sub_id
+        ):
+            raise PreventUpdate
+
+        problems = portal.validate_metadata(
+            current,
+            original,
+            global_extra_keys=current.get("_global_extra_keys"),
+            filename=current.get("_filename"),
+        )
+        for p in problems:
+            p["_submission_id"] = sub_id
+        return problems
+
+    @app.callback(
+        Output("metadata-validation-mode", "data"),
+        Input("btn-save-metadata", "n_clicks"),
+        Input("btn-save-close-metadata", "n_clicks"),
+        Input("metadata-load-signal-store", "data"),
+        Input("newly-uploaded-data-file", "data"),
+        State("current-submission", "data"),
+        State("metadata-validation-mode", "data"),
+        prevent_initial_call=True,
+    )
+    def set_validation_mode(
+        save_clicks, save_close_clicks, load_signal, newly_uploaded, submission_id, current_mode
+    ):
+        current_mode = current_mode or {}
+        trigger = ctx.triggered_id
+
+        if not submission_id:
+            return current_mode
+
+        if trigger == "newly-uploaded-data-file":
+            current_mode["quiet_for"] = submission_id
+            if current_mode.get("loud_for") == submission_id:
+                current_mode["loud_for"] = None
+            return current_mode
+
+        if trigger in ("btn-save-metadata", "btn-save-close-metadata"):
+            current_mode["loud_for"] = submission_id
+            if current_mode.get("quiet_for") == submission_id:
+                current_mode["quiet_for"] = None
+            return current_mode
+
+        if trigger == "metadata-load-signal-store":
+            if not load_signal:
+                return current_mode
+            if current_mode.get("quiet_for") == submission_id:
+                return current_mode
+
+            with Session(postgres_engine) as session:
+                oads_id = get_oads_metadata_id(session, submission_id)
+                if oads_id is not None:
+                    has_saved = session.execute(
+                        select(NetcdfGlobalAttributes.id).where(
+                            NetcdfGlobalAttributes.oads_metadata_id == oads_id
+                        )
+                    ).scalar_one_or_none()
+                    if has_saved is not None:
+                        current_mode["loud_for"] = submission_id
+                        return current_mode
+
+        return current_mode
+
+    @app.callback(
+        Output("metadata-changes-title", "children"),
+        Output("metadata-changes-count-changed", "children"),
+        Output("metadata-changes-count-added", "children"),
+        Output("metadata-changes-count-removed", "children"),
+        Input("metadata-diff-store", "data"),
+        prevent_initial_call=True,
+    )
+    def update_changes_bar(diff):
+        if not diff:
+            raise PreventUpdate
+        counts = summarize_diff_counts(diff)
+        total = counts["changed"] + counts["added"] + counts["removed"]
+        title = (
+            f"{total} change{'s' if total != 1 else ''} since import"
+            if total
+            else "No changes since import"
+        )
+        history = diff.get("file_history") or []
+        if len(history) > 1:
+            title = f"{title} · {len(history)} file versions"
+        return title, str(counts["changed"]), str(counts["added"]), str(counts["removed"])
+
+    @app.callback(
+        Output("metadata-changes-ledger", "style"),
+        Output("metadata-changes-chevron", "style"),
+        Input("metadata-changes-bar", "n_clicks"),
+        State("metadata-changes-ledger", "style"),
+        prevent_initial_call=True,
+    )
+    def toggle_changes_ledger(n_clicks, current_style):
+        is_open = current_style.get("display") != "none"
+        new_display = "none" if is_open else "block"
+        return (
+            {**current_style, "display": new_display},
+            {
+                "color": "#666",
+                "fontSize": "10px",
+                "transform": "none" if is_open else "rotate(90deg)",
+            },
+        )
+
+    @app.callback(
+        Output("metadata-changes-ledger", "children"),
+        Input("metadata-diff-store", "data"),
+        prevent_initial_call=True,
+    )
+    def update_changes_ledger(diff):
+        if not diff:
+            raise PreventUpdate
+        return build_ledger_children(diff)
+
+    @app.callback(
+        Output({"type": "sidebar-tab-count", "index": ALL}, "children"),
+        Output({"type": "sidebar-tab-count", "index": ALL}, "style"),
+        Output({"type": "sidebar-tab-warning-count", "index": ALL}, "children"),
+        Output({"type": "sidebar-tab-warning-count", "index": ALL}, "style"),
+        Input("metadata-problems-store", "data"),
+        Input("metadata-validation-mode", "data"),
+        Input("current-submission", "data"),
+        prevent_initial_call=True,
+    )
+    def update_sidebar_counts(problems, mode, submission_id):
+        all_problems = [
+            p for p in (problems or []) if p.get("_submission_id") in (None, submission_id)
+        ]
+
+        error_counts: dict[str, int] = {}
+        for p in all_problems:
+            if p["severity"] == "error":
+                error_counts[p["scope"]] = error_counts.get(p["scope"], 0) + 1
+
+        warning_counts: dict[str, int] = {}
+        for p in all_problems:
+            if p["severity"] == "warning":
+                warning_counts[p["scope"]] = warning_counts.get(p["scope"], 0) + 1
+
+        error_children, error_styles = [], []
+        for match in ctx.outputs_list[0]:
+            n = error_counts.get(_SCOPE_BY_TAB.get(match["id"]["index"]), 0)
+            error_children.append(str(n) if n else [])
+            error_styles.append(_COUNT_STYLE if n else {"display": "none"})
+
+        warning_children, warning_styles = [], []
+        for match in ctx.outputs_list[2]:
+            n = warning_counts.get(_SCOPE_BY_TAB.get(match["id"]["index"]), 0)
+            warning_children.append(str(n) if n else [])
+            warning_styles.append(_WARNING_COUNT_STYLE if n else {"display": "none"})
+
+        return error_children, error_styles, warning_children, warning_styles

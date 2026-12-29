@@ -672,7 +672,7 @@ class NetcdfPortalEngine(PortalEngine):
         from portal_core.constants import postgres_engine
         from portal_core.utils import get_data_files, app_logger as log
         from portal_core.utils.carryover import apply_matching_edits
-        from portal_core.callbacks.netcdf_metadata_callbacks import (
+        from portal_core.callbacks.netcdf_save_callbacks import (
             _check_submission_ownership,
             _persist_and_refresh_validation_counts,
         )
