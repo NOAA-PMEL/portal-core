@@ -1,6 +1,8 @@
 from typing import Optional, List
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import Boolean, DateTime, String, ARRAY, ForeignKey, UniqueConstraint, func, Integer, BigInteger
+from decimal import Decimal
+from sqlalchemy.orm import Mapped, mapped_column, relationship, backref
+from sqlalchemy import Boolean, DateTime, String, ARRAY, ForeignKey, UniqueConstraint, func, Integer, BigInteger, Numeric
+from sqlalchemy.dialects.postgresql import JSONB
 from pydantic import BaseModel, ConfigDict
 from portal_core.models.base import Base
 from flask_login import UserMixin
@@ -578,3 +580,186 @@ class DeliveryAttempt(Base):
     error_detail: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
     created: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
     delivered_at: Mapped[Optional[DateTime]] = mapped_column(DateTime, nullable=True)
+
+# ===================================================================
+# Shared NetCDF Metadata Models
+# ===================================================================
+
+class NetcdfGlobalAttributes(Base):
+    """
+    Universal CF/ACDD global attributes stored 1:1 with OadsMetadata.
+
+    Portal-specific first-class attributes (e.g. OceanSITES site_code,
+    platform_code, data_mode, data_type, format_version, update_interval)
+    live in `portal_global_attrs` JSONB so portal-core stays domain-agnostic.
+    """
+
+    __tablename__ = "netcdf_global_attributes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    oads_metadata_id: Mapped[int] = mapped_column(
+        ForeignKey("oads_metadata.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
+    )
+
+    # -- Universal timestamp --
+    date_created: Mapped[Optional[str]] = mapped_column(
+        String, nullable=True, info={"label": "Date Created"}
+    )
+
+    # -- Universal spatial extents --
+    geospatial_lat_min: Mapped[Optional[Decimal]] = mapped_column(
+        Numeric, nullable=True, info={"label": "Geospatial Latitude Min"}
+    )
+    geospatial_lat_max: Mapped[Optional[Decimal]] = mapped_column(
+        Numeric, nullable=True, info={"label": "Geospatial Latitude Max"}
+    )
+    geospatial_lon_min: Mapped[Optional[Decimal]] = mapped_column(
+        Numeric, nullable=True, info={"label": "Geospatial Longitude Min"}
+    )
+    geospatial_lon_max: Mapped[Optional[Decimal]] = mapped_column(
+        Numeric, nullable=True, info={"label": "Geospatial Longitude Max"}
+    )
+    geospatial_vertical_min: Mapped[Optional[Decimal]] = mapped_column(
+        Numeric, nullable=True, info={"label": "Geospatial Vertical Min"}
+    )
+    geospatial_vertical_max: Mapped[Optional[Decimal]] = mapped_column(
+        Numeric, nullable=True, info={"label": "Geospatial Vertical Max"}
+    )
+
+    # -- Universal temporal extents --
+    time_coverage_start: Mapped[Optional[datetime]] = mapped_column(
+        DateTime, nullable=True, info={"label": "Time Coverage Start"}
+    )
+    time_coverage_end: Mapped[Optional[datetime]] = mapped_column(
+        DateTime, nullable=True, info={"label": "Time Coverage End"}
+    )
+
+    # -- Portal-declared first-class global attributes --
+    portal_global_attrs: Mapped[Optional[dict]] = mapped_column(
+        JSONB, nullable=True, info={"label": "Portal Global Attributes"}
+    )
+
+    # -- Any additional global attributes not in the first-class set --
+    extra_global_attrs: Mapped[Optional[dict]] = mapped_column(
+        JSONB, nullable=True, info={"label": "Extra Global Attributes"}
+    )
+
+    # -- Baseline parser output used for UI diffing / patching / carry-over --
+    og_netcdf_metadata: Mapped[Optional[dict]] = mapped_column(
+        JSONB, nullable=True, info={"label": "Original NetCDF Metadata"}
+    )
+
+    oads_metadata: Mapped["OadsMetadata"] = relationship(
+        "OadsMetadata",
+        backref=backref(
+            "netcdf_global_attributes",
+            uselist=False,
+            passive_deletes=True,
+        ),
+    )
+
+
+class NetcdfDimension(Base):
+    __tablename__ = "netcdf_dimension"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    oads_metadata_id: Mapped[int] = mapped_column(
+        ForeignKey("oads_metadata.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    name: Mapped[Optional[str]] = mapped_column(
+        String, nullable=True, info={"label": "Dimension Name"}
+    )
+    size: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, info={"label": "Size"}
+    )
+    unlimited: Mapped[Optional[bool]] = mapped_column(
+        Boolean, nullable=True, default=False, info={"label": "Unlimited"}
+    )
+
+    oads_metadata: Mapped["OadsMetadata"] = relationship(
+        "OadsMetadata",
+        backref=backref(
+            "netcdf_dimensions",
+            cascade="all, delete-orphan",
+            passive_deletes=True,
+        ),
+    )
+
+
+class NetcdfVariable(Base):
+    __tablename__ = "netcdf_variable"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    oads_metadata_id: Mapped[int] = mapped_column(
+        ForeignKey("oads_metadata.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    # -- Structure (derived from file, read-only) --
+    name: Mapped[Optional[str]] = mapped_column(
+        String, nullable=True, info={"label": "Variable Name"}
+    )
+    # General VARCHAR instead of a rigid Postgres enum so each portal can
+    # declare its own roles ('data', 'coordinate', 'qc', 'dm', etc.).
+    var_type: Mapped[Optional[str]] = mapped_column(
+        String(32), nullable=True, info={"label": "Variable Type"}
+    )
+    dtype: Mapped[Optional[str]] = mapped_column(
+        String, nullable=True, info={"label": "Data Type"}
+    )
+    dimensions: Mapped[Optional[str]] = mapped_column(
+        String, nullable=True, info={"label": "Dimensions"}
+    )
+
+    # -- Attributes shared across var types --
+    standard_name: Mapped[Optional[str]] = mapped_column(
+        String, nullable=True, info={"label": "Standard Name"}
+    )
+    long_name: Mapped[Optional[str]] = mapped_column(
+        String, nullable=True, info={"label": "Long Name"}
+    )
+    units: Mapped[Optional[str]] = mapped_column(
+        String, nullable=True, info={"label": "Units"}
+    )
+
+    # -- Data variable attributes --
+    _FillValue: Mapped[Optional[str]] = mapped_column(
+        "_FillValue", String, nullable=True, info={"label": "Fill Value"}
+    )
+    coordinates: Mapped[Optional[str]] = mapped_column(
+        String, nullable=True, info={"label": "Coordinates"}
+    )
+
+    # -- Coordinate variable attributes --
+    axis: Mapped[Optional[str]] = mapped_column(
+        String, nullable=True, info={"label": "Axis"}
+    )
+
+    # -- Flag / QC variable attributes --
+    flag_values: Mapped[Optional[str]] = mapped_column(
+        String, nullable=True, info={"label": "Flag Values"}
+    )
+    flag_meanings: Mapped[Optional[str]] = mapped_column(
+        String, nullable=True, info={"label": "Flag Meanings"}
+    )
+
+    # -- Any additional attributes not in the standard set --
+    extra_attrs: Mapped[Optional[dict]] = mapped_column(
+        JSONB, nullable=True, info={"label": "Extra Attributes"}
+    )
+    observed_values: Mapped[Optional[list | dict]] = mapped_column(
+        JSONB, nullable=True, info={"label": "Observed Values"}
+    )
+
+    oads_metadata: Mapped["OadsMetadata"] = relationship(
+        "OadsMetadata",
+        backref=backref(
+            "netcdf_variables",
+            cascade="all, delete-orphan",
+            passive_deletes=True,
+        ),
+    )
