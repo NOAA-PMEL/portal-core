@@ -34,7 +34,9 @@ from portal_core.utils.auth_utils import (
     SubmissionAccessError,
     get_or_create_current_user,
     require_submission_access,
+    _check_submission_ownership
 )
+from portal_core.utils.submission_db_utils import _persist_and_refresh_validation_counts
 from portal_core.utils.carryover import (
     extract_prior_portal_edits,
     filter_matching_edits,
@@ -309,37 +311,6 @@ def build_variables_list(
         variables.append(variable_dict)
 
     return variables
-
-
-def _check_submission_ownership(submission_id: str, *, require_editable: bool = False) -> None:
-    """Resolve current user from session and verify submission ownership."""
-    with Session(postgres_engine) as session:
-        user = get_or_create_current_user(session)
-        require_submission_access(
-            session, submission_id, user, require_editable=require_editable
-        )
-
-
-def _persist_and_refresh_validation_counts(
-    submission_id: str,
-    problems: list[dict],
-) -> list[dict]:
-    """Persist error/warning counts for a submission and return refreshed grid rows."""
-    error_count = sum(1 for p in problems if p.get("severity") == "error")
-    warning_count = sum(1 for p in problems if p.get("severity") == "warning")
-    update_submission_validation_counts(submission_id, error_count, warning_count)
-
-    with Session(postgres_engine) as session:
-        sub = session.get(Submission, submission_id)
-        if sub is None:
-            return no_update
-        dashboard_user_id = sub.dashboard_user_id
-
-    df = get_submissions_with_file_lists(dashboard_user_id, "")
-    if not df.empty:
-        df = df.sort_values(by="date_created", ascending=False)
-    return df.to_dict("records")
-
 
 def _active_global_extra_keys(
     extra_attr_key_ids, extra_attr_key_values, extra_attrs_store

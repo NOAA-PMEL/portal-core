@@ -58,7 +58,13 @@ from typing import Any
 from pathlib import Path
 import importlib
 import pkgutil
+from sqlalchemy.orm import Session
 
+from portal_core.constants import postgres_engine
+from portal_core.utils import app_logger as log, get_data_files
+from portal_core.utils.auth_utils import _check_submission_ownership
+from portal_core.utils.carryover import apply_matching_edits
+from portal_core.utils.submission_db_utils import _persist_and_refresh_validation_counts
 
 class PortalEngine:
     """
