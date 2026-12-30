@@ -12,6 +12,7 @@ from portal_core.callbacks.carryover_callbacks import register_carryover_callbac
 from portal_core.callbacks.global_attrs_callbacks import register_global_attrs_callbacks
 from portal_core.callbacks.variables_callbacks import register_variables_callbacks
 from portal_core.callbacks.netcdf_save_callbacks import register_netcdf_save_callbacks
+from portal_core.callbacks.export_download_callbacks import register_export_download_callbacks
 
 def register_callbacks(app, save_file, archive_file, sha256sum, portal):
     """
@@ -34,3 +35,5 @@ def register_callbacks(app, save_file, archive_file, sha256sum, portal):
         register_global_attrs_callbacks(app, portal)
         register_variables_callbacks(app, portal)
         register_netcdf_save_callbacks(app, portal)
+        if portal.is_netcdf_export_enabled():
+            register_export_download_callbacks(app)

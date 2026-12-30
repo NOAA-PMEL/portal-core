@@ -487,6 +487,17 @@ class NetcdfPortalEngine(PortalEngine):
     # Variable attribute names whose validation problems render above the Extra attributes list.
     extra_section_fields: set[str] = {"ancillary_variables", "units_metadata"}
 
+    # Enable curated NetCDF export/download by default (can also be toggled via config.yaml).
+    enable_netcdf_export: bool = True
+
+    def is_netcdf_export_enabled(self) -> bool:
+        from portal_core.config_loader import get_config
+        try:
+            cfg_enabled = getattr(get_config(), "ENABLE_NETCDF_EXPORT", True)
+        except RuntimeError:
+            cfg_enabled = True
+        return bool(self.enable_netcdf_export and cfg_enabled)
+    
     def get_variable_roles(self) -> dict[str, dict[str, Any]]:
         from portal_core.layouts.variables_tab import merge_variable_roles
         return merge_variable_roles(self.extra_variable_roles)
@@ -509,8 +520,8 @@ class NetcdfPortalEngine(PortalEngine):
         return build_variables_tab(variable_roles=self.get_variable_roles())
 
     def netcdf_app_stores(self) -> list[Any]:
-        from dash import dcc
-        return [
+        from dash import dcc, html
+        stores: list[Any] = [
             dcc.Store(id='parsed-data-store'),
             dcc.Store(id='metadata-load-signal-store'),
             dcc.Store(id='edited-parsed-data-store'),
@@ -519,6 +530,20 @@ class NetcdfPortalEngine(PortalEngine):
             dcc.Store(id='metadata-problems-store', data=[]),
             dcc.Store(id='metadata-validation-mode', data={}),
         ]
+        if self.is_netcdf_export_enabled():
+            stores.extend([
+                html.Div(id='portal-netcdf-export-enabled', style={'display': 'none'}),
+                dcc.Store(id='portal-download-nc-store'),
+                dcc.Download(id='portal-nc-download'),
+                dcc.Store(id='portal-pending-export-store'),
+                dcc.Interval(
+                    id='portal-export-poll-interval',
+                    interval=1500,
+                    n_intervals=0,
+                    disabled=True,
+                ),
+            ])
+        return stores
 
     def app_stores(self) -> list[Any]:
         return self.netcdf_app_stores()

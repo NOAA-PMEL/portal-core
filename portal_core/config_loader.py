@@ -94,6 +94,21 @@ class Config:
             if isinstance(item, dict) and item.get("id")
         ]
 
+        # NetCDF edited-file download (enabled by default for NetCDF portals)
+        # plus optional declarative hook for future additional download items
+        self.ENABLE_NETCDF_EXPORT = (
+            str(data.get("enable_netcdf_export", True)).strip().lower()
+            in ["true", "1", "yes"]
+        )
+        raw_extra_downloads = data.get("extra_downloads") or []
+        self.EXTRA_DOWNLOADS = [
+            dict(item)
+            for item in raw_extra_downloads
+            if isinstance(item, dict) and item.get("key") and item.get("label")
+        ]
+
+    def get_archive_config(self, archive_key: str) -> dict:
+
     def get_archive_config(self, archive_key: str) -> dict:
         return dict(self.ARCHIVE_CONFIGS.get(str(archive_key or "").strip().lower(), {}))
 
