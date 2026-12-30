@@ -58,8 +58,10 @@ from typing import Any
 from pathlib import Path
 import importlib
 import pkgutil
+from dash import dcc, html
 from sqlalchemy.orm import Session
 
+from portal_core.config_loader import get_config
 from portal_core.constants import postgres_engine
 from portal_core.utils import app_logger as log, get_data_files
 from portal_core.utils.auth_utils import _check_submission_ownership
@@ -491,7 +493,6 @@ class NetcdfPortalEngine(PortalEngine):
     enable_netcdf_export: bool = True
 
     def is_netcdf_export_enabled(self) -> bool:
-        from portal_core.config_loader import get_config
         try:
             cfg_enabled = getattr(get_config(), "ENABLE_NETCDF_EXPORT", True)
         except RuntimeError:
@@ -520,7 +521,6 @@ class NetcdfPortalEngine(PortalEngine):
         return build_variables_tab(variable_roles=self.get_variable_roles())
 
     def netcdf_app_stores(self) -> list[Any]:
-        from dash import dcc, html
         stores: list[Any] = [
             dcc.Store(id='parsed-data-store'),
             dcc.Store(id='metadata-load-signal-store'),

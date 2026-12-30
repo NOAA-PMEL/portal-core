@@ -108,8 +108,6 @@ class Config:
         ]
 
     def get_archive_config(self, archive_key: str) -> dict:
-
-    def get_archive_config(self, archive_key: str) -> dict:
         return dict(self.ARCHIVE_CONFIGS.get(str(archive_key or "").strip().lower(), {}))
 
 _config = None
