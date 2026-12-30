@@ -172,9 +172,12 @@ dagcomponentfuncs.EditDropdownButton = function (props) {
         };
     }, [props.node]);
 
-    const rowData = (props.node && props.node.data) || props.data || {};
+   const rowData = (props.node && props.node.data) || props.data || {};
     const generatedFiles = Array.isArray(rowData.generated) ? rowData.generated : [];
     const hasGenerated = generatedFiles.length > 0;
+    const netcdfExportEnabled = Boolean(
+        document.getElementById('portal-netcdf-export-enabled')
+    );
 
     function handleSelect(target) {
         setOpen(false);
@@ -184,12 +187,9 @@ dagcomponentfuncs.EditDropdownButton = function (props) {
     }
 
     function handleDownloadNetcdf() {
-        if (!hasGenerated) return;
+        if (!hasGenerated || !netcdfExportEnabled) return;
         setOpen(false);
-        const storeId = document.getElementById('portal-download-nc-store')
-            ? 'portal-download-nc-store'
-            : 'ocean-sites-download-nc-store';
-        window.dash_clientside.set_props(storeId, {
+        window.dash_clientside.set_props('portal-download-nc-store', {
             data: { db_id: props.node.id, ts: Date.now() },
         });
     }
@@ -200,7 +200,7 @@ dagcomponentfuncs.EditDropdownButton = function (props) {
         { target: 'step-2', icon: '📎', label: 'Supplemental Files' },
     ];
 
-    const menuContent = menuItems.map(function (item) {
+    let menuContent = menuItems.map(function (item) {
         return React.createElement(
             'button',
             {
@@ -213,31 +213,35 @@ dagcomponentfuncs.EditDropdownButton = function (props) {
             React.createElement('span', { style: { fontSize: '13px', width: '18px', textAlign: 'center' } }, item.icon),
             React.createElement('span', null, item.label)
         );
-    }).concat([
-        React.createElement('div', {
-            key: 'divider',
-            style: { height: '1px', backgroundColor: 'rgba(0, 210, 255, 0.22)', margin: '0' },
-        }),
-        React.createElement(
-            'button',
-            {
-                key: 'download-nc',
-                onClick: hasGenerated ? handleDownloadNetcdf : null,
-                onMouseEnter: hasGenerated ? function () { setHoveredKey('download-nc'); } : null,
-                onMouseLeave: hasGenerated ? function () { setHoveredKey(null); } : null,
-                title: hasGenerated
-                    ? 'Download metadata-patched NetCDF (.nc)'
-                    : 'Open Metadata and click Save to generate the patched NetCDF first',
-                style: getDropdownItemStyle({
-                    enabled: hasGenerated,
-                    hovered: hasGenerated && hoveredKey === 'download-nc',
-                    color: '#38d9a9',
-                    hoverColor: '#00d2ff',
-                }),
-            },
-            React.createElement('span', null, hasGenerated ? 'Download Edited NetCDF' : 'Edited NetCDF Not Ready')
-        ),
-    ]);
+    });
+
+    if (netcdfExportEnabled) {
+        menuContent = menuContent.concat([
+            React.createElement('div', {
+                key: 'divider',
+                style: { height: '1px', backgroundColor: 'rgba(0, 210, 255, 0.22)', margin: '0' },
+            }),
+            React.createElement(
+                'button',
+                {
+                    key: 'download-nc',
+                    onClick: hasGenerated ? handleDownloadNetcdf : null,
+                    onMouseEnter: hasGenerated ? function () { setHoveredKey('download-nc'); } : null,
+                    onMouseLeave: hasGenerated ? function () { setHoveredKey(null); } : null,
+                    title: hasGenerated
+                        ? 'Download metadata-patched NetCDF (.nc)'
+                        : 'Open Metadata and click Save to generate the patched NetCDF first',
+                    style: getDropdownItemStyle({
+                        enabled: hasGenerated,
+                        hovered: hasGenerated && hoveredKey === 'download-nc',
+                        color: '#38d9a9',
+                        hoverColor: '#00d2ff',
+                    }),
+                },
+                React.createElement('span', null, hasGenerated ? 'Download Edited NetCDF' : 'Edited NetCDF Not Ready')
+            ),
+        ]);
+    }
 
     return React.createElement(
         'div',

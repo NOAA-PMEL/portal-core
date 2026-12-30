@@ -54,16 +54,34 @@ Conventions (things that need to be followed rather than configured):
 
 from __future__ import annotations
 
-from typing import Any
-from pathlib import Path
 import importlib
+from pathlib import Path
 import pkgutil
-from sqlalchemy.orm import Session
+from typing import Any
 
+from dash import dcc, html
+from sqlalchemy.orm import Session
+import xarray as xr
+
+from portal_core.config_loader import get_config
 from portal_core.constants import postgres_engine
+from portal_core.layouts import changes_bar, modal_header
+from portal_core.layouts.global_attrs_tab import build_global_attrs_tab
+from portal_core.layouts.variables_tab import build_variables_tab, merge_variable_roles
 from portal_core.utils import app_logger as log, get_data_files
 from portal_core.utils.auth_utils import _check_submission_ownership
 from portal_core.utils.carryover import apply_matching_edits
+from portal_core.utils.metadata_diff import (
+    UNIVERSAL_GLOBAL_ATTR_FIELDS,
+    build_metadata_diff,
+)
+from portal_core.utils.netcdf_parser import (
+    NetcdfParser,
+    clone_netcdf_metadata,
+    load_netcdf_metadata,
+    load_original_netcdf_metadata,
+    save_netcdf_metadata,
+)
 from portal_core.utils.submission_db_utils import _persist_and_refresh_validation_counts
 
 class PortalEngine:
@@ -487,8 +505,17 @@ class NetcdfPortalEngine(PortalEngine):
     # Variable attribute names whose validation problems render above the Extra attributes list.
     extra_section_fields: set[str] = {"ancillary_variables", "units_metadata"}
 
+    # Enable curated NetCDF export/download by default (can also be toggled via config.yaml).
+    enable_netcdf_export: bool = True
+
+    def is_netcdf_export_enabled(self) -> bool:
+        try:
+            cfg_enabled = getattr(get_config(), "ENABLE_NETCDF_EXPORT", True)
+        except RuntimeError:
+            cfg_enabled = True
+        return bool(self.enable_netcdf_export and cfg_enabled)
+    
     def get_variable_roles(self) -> dict[str, dict[str, Any]]:
-        from portal_core.layouts.variables_tab import merge_variable_roles
         return merge_variable_roles(self.extra_variable_roles)
 
     def metadata_tabs(self) -> list[dict[str, Any]]:
@@ -498,19 +525,16 @@ class NetcdfPortalEngine(PortalEngine):
         ]
 
     def tab_about_this_file(self):
-        from portal_core.layouts.global_attrs_tab import build_global_attrs_tab
         return build_global_attrs_tab(
             global_attribute_fields=self.global_attribute_fields,
             section_title=self.global_attribute_section_title,
         )
 
     def tab_data_variables(self):
-        from portal_core.layouts.variables_tab import build_variables_tab
         return build_variables_tab(variable_roles=self.get_variable_roles())
 
     def netcdf_app_stores(self) -> list[Any]:
-        from dash import dcc
-        return [
+        stores: list[Any] = [
             dcc.Store(id='parsed-data-store'),
             dcc.Store(id='metadata-load-signal-store'),
             dcc.Store(id='edited-parsed-data-store'),
@@ -519,6 +543,20 @@ class NetcdfPortalEngine(PortalEngine):
             dcc.Store(id='metadata-problems-store', data=[]),
             dcc.Store(id='metadata-validation-mode', data={}),
         ]
+        if self.is_netcdf_export_enabled():
+            stores.extend([
+                html.Div(id='portal-netcdf-export-enabled', style={'display': 'none'}),
+                dcc.Store(id='portal-download-nc-store'),
+                dcc.Download(id='portal-nc-download'),
+                dcc.Store(id='portal-pending-export-store'),
+                dcc.Interval(
+                    id='portal-export-poll-interval',
+                    interval=1500,
+                    n_intervals=0,
+                    disabled=True,
+                ),
+            ])
+        return stores
 
     def app_stores(self) -> list[Any]:
         return self.netcdf_app_stores()
@@ -553,23 +591,18 @@ class NetcdfPortalEngine(PortalEngine):
         return {}
 
     def modal_header_extras(self) -> list[Any]:
-        from portal_core.layouts import modal_header
         return [modal_header.create_modal_filename_badge()]
 
     def modal_after_header(self) -> list[Any]:
-        from portal_core.layouts import changes_bar
         return [changes_bar.create_changes_bar(), changes_bar.create_changes_ledger()]
 
     def sidebar_tab_extras(self, tab: dict[str, Any]) -> list[Any]:
-        from portal_core.layouts import changes_bar
         return [changes_bar.create_tab_count_badge(tab)]
 
     def preview_var_colors(self, filepath: str) -> dict[str, str]:
         if not filepath or not filepath.endswith(".nc"):
             return {}
         try:
-            import xarray as xr
-
             role_colors = {
                 role: cfg["color"]
                 for role, cfg in self.get_variable_roles().items()
@@ -609,7 +642,6 @@ class NetcdfPortalEngine(PortalEngine):
     parser_class = None
 
     def parse_netcdf(self, filepath: str) -> dict[str, Any]:
-        from portal_core.utils.netcdf_parser import NetcdfParser
         cls = self.parser_class or NetcdfParser
         return cls(filepath, portal_global_attrs=self.global_attr_fields).metadata_dict
 
@@ -620,7 +652,6 @@ class NetcdfPortalEngine(PortalEngine):
         netcdf_metadata_dict: dict[str, Any],
         **kwargs,
     ) -> list[dict[str, Any]]:
-        from portal_core.utils.netcdf_parser import save_netcdf_metadata
         return save_netcdf_metadata(
             session=session,
             submission_id=submission_id,
@@ -632,7 +663,6 @@ class NetcdfPortalEngine(PortalEngine):
         )
 
     def load_metadata(self, session, submission_id: str) -> dict[str, Any] | None:
-        from portal_core.utils.netcdf_parser import load_netcdf_metadata
         return load_netcdf_metadata(
             session=session,
             submission_id=submission_id,
@@ -641,7 +671,6 @@ class NetcdfPortalEngine(PortalEngine):
         )
 
     def load_original_metadata(self, session, submission_id: str) -> dict[str, Any] | None:
-        from portal_core.utils.netcdf_parser import load_original_netcdf_metadata
         return load_original_netcdf_metadata(
             session=session,
             submission_id=submission_id,
@@ -654,10 +683,6 @@ class NetcdfPortalEngine(PortalEngine):
         current: dict[str, Any],
         issues: list | None = None,
     ) -> dict[str, Any]:
-        from portal_core.utils.metadata_diff import (
-            UNIVERSAL_GLOBAL_ATTR_FIELDS,
-            build_metadata_diff,
-        )
         return build_metadata_diff(
             original,
             current,
@@ -668,7 +693,6 @@ class NetcdfPortalEngine(PortalEngine):
         )
 
     def clone_metadata(self, session, original, clone) -> None:
-        from portal_core.utils.netcdf_parser import clone_netcdf_metadata
         clone_netcdf_metadata(session, original, clone)
 
     def apply_carryover_edits(

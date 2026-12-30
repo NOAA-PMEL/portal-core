@@ -2,7 +2,7 @@
 Callbacks related to user authentication and session initialization.
 """
 import json
-from dash import Input, Output, State, ctx, exceptions, html
+from dash import Input, Output, State, ctx, exceptions, html, no_update
 from flask_login import login_user, logout_user
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -44,7 +44,10 @@ _ERROR_BANNER_VISIBLE = {
 }
 
 
-def _unauthenticated_response(error_message: str = ""):
+def _unauthenticated_response(error_message: str = "", *, clear_inputs: bool = False):
+    name_val = "" if clear_inputs else no_update
+    email_val = "" if clear_inputs else no_update
+    pw_val = ""
     return [
         None,
         "You are not logged in...",
@@ -54,6 +57,9 @@ def _unauthenticated_response(error_message: str = ""):
         HIDDEN_BLOCK,
         error_message,
         _ERROR_BANNER_VISIBLE if error_message else HIDDEN_BLOCK,
+        name_val,
+        email_val,
+        pw_val,
     ]
 
 
@@ -91,6 +97,9 @@ def _build_authenticated_response(user: DashboardUser):
         VISIBLE_BLOCK,
         "",
         HIDDEN_BLOCK,
+        "",
+        "",
+        "",
     ]
 
 
@@ -138,6 +147,9 @@ def register_user_callbacks(app):
             Output("logout-container", "style"),
             Output("auth-error-banner", "children"),
             Output("auth-error-banner", "style"),
+            Output("auth-display-name-input", "value"),
+            Output("auth-email-input", "value"),
+            Output("auth-password-input", "value"),
         ],
         [
             Input("header", "children"),
@@ -169,7 +181,7 @@ def register_user_callbacks(app):
 
         if triggered == "logout-button" and logout_clicks:
             logout_user()
-            return _unauthenticated_response()
+            return _unauthenticated_response(clear_inputs=True)
 
         if triggered in {"auth-submit-btn", "auth-email-input", "auth-password-input"}:
             email = (email_input or "").strip().lower()
@@ -218,4 +230,4 @@ def register_user_callbacks(app):
                 user = get_or_create_current_user(session)
                 return _build_authenticated_response(user)
         except AuthenticationError:
-            return _unauthenticated_response()
+            return _unauthenticated_response(clear_inputs=True)
