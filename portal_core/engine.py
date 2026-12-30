@@ -83,6 +83,7 @@ from portal_core.utils.netcdf_parser import (
     save_netcdf_metadata,
 )
 from portal_core.utils.submission_db_utils import _persist_and_refresh_validation_counts
+
 class PortalEngine:
     """
     Base class of a portal engine.
@@ -602,8 +603,6 @@ class NetcdfPortalEngine(PortalEngine):
         if not filepath or not filepath.endswith(".nc"):
             return {}
         try:
-            import xarray as xr
-
             role_colors = {
                 role: cfg["color"]
                 for role, cfg in self.get_variable_roles().items()

@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import math
 from collections import Counter
+from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Optional, Sequence
 import json
 import os
@@ -19,8 +21,12 @@ import re
 import xml.etree.ElementTree as ET
 import numpy as np
 
-from portal_core.utils.vocabularies import get_file_mtime_ns, resolve_vocabulary_path
+try:
+    from cf_units import Unit
+except ImportError:  # pragma: no cover
+    Unit = None
 
+from portal_core.utils.vocabularies import get_file_mtime_ns, resolve_vocabulary_path
 # --------------------------------------------------------------
 # Constants
 # --------------------------------------------------------------
@@ -40,6 +46,40 @@ VARIABLE_STRING_FIELDS = (
 )
 
 _FILL_VALUE_ALIAS_RE = re.compile(r"^_*fill[\s_-]*value_*$", re.IGNORECASE)
+_FILL_ATTR_RE = re.compile(r"^_*(?:fill|missing)[\s_-]*value_*$", re.IGNORECASE)
+
+_ISO8601_UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
+
+_SPATIAL_AXIS_MIN_FIELDS = {
+    "X": "geospatial_lon_min",
+    "Y": "geospatial_lat_min",
+    "Z": "geospatial_vertical_min",
+}
+
+_AXIS_ORDER = {"T": 0, "Z": 1, "Y": 2, "X": 3}
+
+_UNITS_METADATA_TEMPERATURE_VALUES = (
+    "temperature: on_scale",
+    "temperature: difference",
+    "temperature: unknown",
+)
+
+_CF_CELL_METHODS = frozenset({
+    "point",
+    "sum",
+    "mean",
+    "maximum",
+    "minimum",
+    "mid_range",
+    "standard_deviation",
+    "variance",
+    "mode",
+    "median",
+})
+
+_CELL_METHOD_ENTRY_RE = re.compile(
+    r"(?:^|(?<=\s|\)))([A-Za-z0-9_]+(?:\s*:\s*[A-Za-z0-9_]+)*)\s*:\s*([A-Za-z_]+)"
+)
 
 CF_STANDARD_NAMES_LINK_TEXT = "CF Standard Name Table"
 CF_STANDARD_NAMES_LINK_URL = (
@@ -464,3 +504,751 @@ def _get_cf_standard_names(fallback_dir: Optional[str] = None) -> dict:
     except Exception as e:
         print(f"CF LOCAL READ ERROR: {e}")
         return {}
+
+# --------------------------------------------------------------
+# Pure CF Conventions validators (spatial/temporal, dimensions,
+# _FillValue vs. array, flag_values, numeric bounds, temperature
+# units_metadata, cell_methods, and ancillary_variables)
+# --------------------------------------------------------------
+def _singleton_spatial_bounds(current: dict) -> set:
+    dimension_sizes = {
+        dimension.get("name"): dimension.get("size")
+        for dimension in current.get("dimensions") or []
+        if isinstance(dimension, dict) and dimension.get("name") is not None
+    }
+    dimensions_by_axis = {axis: set() for axis in _SPATIAL_AXIS_MIN_FIELDS}
+    for variable in current.get("variables") or []:
+        if not isinstance(variable, dict):
+            continue
+        axis = variable.get("axis")
+        if not isinstance(axis, str):
+            continue
+        axis = axis.strip().upper()
+        if axis not in dimensions_by_axis:
+            continue
+
+        dimensions = variable.get("dimensions")
+        if isinstance(dimensions, str):
+            dimensions = dimensions.split()
+        if isinstance(dimensions, (list, tuple)):
+            dimensions_by_axis[axis].update(
+                name for name in dimensions if isinstance(name, str)
+            )
+
+    return {
+        _SPATIAL_AXIS_MIN_FIELDS[axis]
+        for axis, dimension_names in dimensions_by_axis.items()
+        if dimension_names and all(
+            isinstance(dimension_sizes.get(name), int)
+            and not isinstance(dimension_sizes.get(name), bool)
+            and 0 <= dimension_sizes[name] <= 1
+            for name in dimension_names
+        )
+    }
+
+
+def _parse_iso8601_utc(val: Any) -> Optional[datetime]:
+    """Return a timezone-aware UTC datetime if val matches strict YYYY-MM-DDThh:mm:ssZ, else None."""
+    if isinstance(val, bytes):
+        val = val.decode(errors="replace")
+    if not isinstance(val, str):
+        return None
+    s = val.strip()
+    if not _ISO8601_UTC_RE.match(s):
+        return None
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _dimension_order_problems(
+    variables: list[dict],
+    non_string_char_roles: frozenset[str] = frozenset({"dm"}),
+) -> list[Problem]:
+    """
+    CF §2.4:
+    1. Every dimension referenced by a variable (excluding trailing string-length
+       and bounds vertex dimensions) must exist as a variable in the file.
+    2. Arbitrary dimensions belong to the left of spatiotemporal dimensions, and
+       spatiotemporal dimensions should appear in (T, Z, Y, X) order based on each
+       coordinate variable's `axis` attribute.
+    """
+    problems: list[Problem] = []
+
+    var_to_axis: dict[str, str] = {}
+    var_to_dims: dict[str, list[str]] = {}
+    for v in variables:
+        v_name = v.get("name")
+        if not v_name:
+            continue
+        axis_val = (
+            v.get("axis")
+            or (v.get("extra_attrs") or {}).get("axis")
+            or (v.get("attributes") or {}).get("axis")
+            or ""
+        )
+        var_to_axis[v_name] = str(axis_val).strip().upper()
+
+        v_raw_dims = v.get("dimensions") or []
+        var_to_dims[v_name] = (
+            v_raw_dims.strip().split() if isinstance(v_raw_dims, str) else list(v_raw_dims)
+        )
+
+    bounds_vars = {
+        str(
+            v.get("bounds")
+            or (v.get("extra_attrs") or {}).get("bounds")
+            or (v.get("attributes") or {}).get("bounds")
+            or ""
+        ).strip()
+        for v in variables
+    } - {""}
+
+    for var in variables:
+        name = var.get("name") or "(unnamed)"
+        dims = var_to_dims.get(name) or []
+
+        dtype = str(var.get("dtype") or "").lower()
+        is_string_char_var = (
+            var.get("var_type") not in non_string_char_roles
+            and (dtype in {"|s1", "s1", "char"} or dtype.startswith(("|s", "s", "<u", ">u")))
+        )
+        has_trailing_dim = is_string_char_var or name in bounds_vars
+        trailing_dim = (
+            [dims[-1]]
+            if dims
+            and has_trailing_dim
+            and (len(dims) > 1 or is_string_char_var)
+            and var_to_axis.get(dims[-1]) not in _AXIS_ORDER
+            else []
+        )
+        check_dims = dims[:-1] if trailing_dim else dims
+
+        coords_raw = (
+            var.get("coordinates")
+            or (var.get("extra_attrs") or {}).get("coordinates")
+            or (var.get("attributes") or {}).get("coordinates")
+            or ""
+        )
+        coord_names = (
+            coords_raw.strip().split()
+            if isinstance(coords_raw, str)
+            else list(coords_raw or [])
+        )
+        aux_coord_dims = {
+            d
+            for c_name in coord_names
+            for d in var_to_dims.get(c_name, ())
+        }
+
+        for dim in check_dims:
+            if not isinstance(dim, str) or not dim:
+                continue
+            if dim in var_to_dims or dim in aux_coord_dims:
+                continue
+
+            problems.append(Problem(
+                scope=VARIABLE,
+                var_name=name,
+                field="dimensions",
+                severity=ERROR,
+                message=(
+                    f"Dimension '{dim}' referenced by '{name}' does not exist as a "
+                    "variable in the file."
+                ),
+                invalid_value=dim,
+            ))
+
+        other_dims = [d for d in check_dims if var_to_axis.get(d) not in _AXIS_ORDER]
+        st_dims = sorted(
+            (d for d in check_dims if var_to_axis.get(d) in _AXIS_ORDER),
+            key=lambda d: _AXIS_ORDER[var_to_axis[d]],
+        )
+
+        if not st_dims:
+            continue
+
+        expected_dims = other_dims + st_dims + trailing_dim
+
+        if dims != expected_dims:
+            expected_str = " ".join(expected_dims)
+            problems.append(Problem(
+                scope=VARIABLE,
+                var_name=name,
+                field="dimensions",
+                severity=WARNING,
+                message=(
+                    f"Spatiotemporal dimensions should be in (T, Z, Y, X) "
+                    f"order with any other dimensions to their left. Expected '({expected_str})'."
+                ),
+                valid_options=[expected_str],
+            ))
+
+    return problems
+
+
+def _fill_value_data_mismatch_problems(
+    variables: list[dict],
+    original_variables: list[dict] | None,
+) -> list[Problem]:
+    """
+    Allow users to assign a missing _FillValue or remove a forbidden _FillValue
+    from a coordinate variable, while flagging an ERROR if an existing _FillValue
+    is changed to a different value (or stripped from a non-coordinate variable)
+    that no longer matches the raw data array.
+    """
+    if not original_variables:
+        return []
+
+    orig_by_name = {
+        v["name"]: v
+        for v in original_variables
+        if isinstance(v, dict) and v.get("name")
+    }
+    problems: list[Problem] = []
+
+    for var in variables:
+        if not isinstance(var, dict):
+            continue
+        name = var.get("name")
+        if not name or name not in orig_by_name:
+            continue
+
+        orig_var = orig_by_name[name]
+        orig_fill, _ = _extract_var_fill_raw(orig_var)
+        curr_fill, field_name = _extract_var_fill_raw(var)
+        var_type = (var.get("var_type") or "").strip().lower()
+        raw_dtype = var.get("dtype") or orig_var.get("dtype")
+
+        if orig_fill is None:
+            if curr_fill is not None:
+                observed = var.get("observed_values") or orig_var.get("observed_values") or []
+                in_observed = any(
+                    _fill_values_match(obs_val, curr_fill, raw_dtype)
+                    for obs_val in observed
+                )
+                if in_observed:
+                    msg = (
+                        f"Adding _FillValue = {curr_fill} updates the metadata header only—"
+                        f"raw array values are not modified. {curr_fill} already appears "
+                        f"in this variable's data array. Tools with auto-masking enabled will "
+                        f"treat those existing {curr_fill} values as missing data."
+                    )
+                else:
+                    msg = (
+                        f"Adding _FillValue = {curr_fill} updates the metadata header only—"
+                        f"raw array values are not modified. Tools with auto-masking enabled "
+                        f"will treat any values matching {curr_fill} as missing data."
+                    )
+                problems.append(
+                    Problem(
+                        scope=VARIABLE,
+                        var_name=name,
+                        field=field_name,
+                        severity=WARNING,
+                        message=msg,
+                    )
+                )
+            continue
+
+        if curr_fill is None:
+            if var_type == "coordinate":
+                continue
+            problems.append(
+                Problem(
+                    scope=VARIABLE,
+                    var_name=name,
+                    field=field_name,
+                    severity=ERROR,
+                    message=(
+                        f"_FillValue ({orig_fill}) was removed, but the data array was "
+                        f"encoded with {orig_fill} as its fill value. Because this portal "
+                        f"does not modify scientific data values, remove or replace the "
+                        f"fill values in your NetCDF file on your end and re-upload."
+                    ),
+                )
+            )
+        elif not _fill_values_match(orig_fill, curr_fill, raw_dtype):
+            problems.append(
+                Problem(
+                    scope=VARIABLE,
+                    var_name=name,
+                    field=field_name,
+                    severity=ERROR,
+                    message=(
+                        f"_FillValue was changed from {orig_fill} to {curr_fill}, which "
+                        f"does not match the fill values in the data array. Because this "
+                        f"portal does not modify scientific data values, update _FillValue "
+                        f"and the data array in your NetCDF file on your end and re-upload."
+                    ),
+                )
+            )
+
+    return problems
+
+
+def _flag_data_values_problems(variables: list[dict]) -> list[Problem]:
+    """
+    CF §3.5: verify that every non-fill value present in a flag variable's data
+    array is declared in its `flag_values` attribute.
+    """
+    problems: list[Problem] = []
+
+    for var in variables:
+        observed = var.get("observed_values")
+        if not observed:
+            continue
+
+        name = var.get("name") or "(unnamed)"
+        raw_flag_values = (
+            var.get("flag_values")
+            or (var.get("extra_attrs") or {}).get("flag_values")
+            or (var.get("attributes") or {}).get("flag_values")
+        )
+        declared = _parse_flag_values(raw_flag_values)
+        if not declared:
+            continue
+
+        fill_val = (
+            var.get("_FillValue")
+            or (var.get("extra_attrs") or {}).get("_FillValue")
+            or (var.get("attributes") or {}).get("_FillValue")
+        )
+        fill_set = _parse_flag_values(fill_val)
+
+        unexpected = []
+        for val in observed:
+            norm = next(iter(_parse_flag_values(val)), str(val))
+            if norm not in declared and norm not in fill_set:
+                unexpected.append(norm)
+
+        if unexpected:
+            unexpected_str = ", ".join(unexpected)
+            problems.append(Problem(
+                scope=VARIABLE,
+                var_name=name,
+                field="flag_values",
+                severity=ERROR,
+                message=(
+                    f"Data for '{name}' contains value(s) not listed in "
+                    f"flag_values: {unexpected_str}."
+                ),
+            ))
+
+    return problems
+
+
+def _numeric_attr_problems(var: dict) -> list[Problem]:
+    """
+    CF §2.5.1 / §2.5.2 numeric attribute checks for a single variable:
+    1. _FillValue, missing_value, valid_min, valid_max parse cleanly and fit variable dtype.
+    2. All fill/missing attributes (e.g., _FillValue and missing_value) agree in value.
+    3. valid_min < valid_max when both are present.
+    """
+    problems: list[Problem] = []
+    name = var.get("name")
+    raw_dtype = var.get("dtype")
+    if not raw_dtype:
+        return problems
+
+    try:
+        dt = np.dtype(raw_dtype)
+    except TypeError:
+        return problems
+
+    if not (np.issubdtype(dt, np.integer) or np.issubdtype(dt, np.floating)):
+        return problems
+
+    extra = var.get("extra_attrs") or {}
+    attrs_to_check: dict[str, object] = {}
+
+    if var.get("_FillValue") is not None:
+        attrs_to_check["_FillValue"] = var["_FillValue"]
+    for k in ("valid_min", "valid_max"):
+        if var.get(k) is not None:
+            attrs_to_check[k] = var[k]
+        elif k in extra:
+            attrs_to_check[k] = extra[k]
+
+    for k, v in extra.items():
+        if _FILL_ATTR_RE.match(k):
+            attrs_to_check[k] = v
+
+    parsed_fill_values: dict[str, int | float] = {}
+    parsed_attrs: dict[str, int | float] = {}
+
+    for attr_name, raw_val in attrs_to_check.items():
+        if raw_val is None or (isinstance(raw_val, str) and not raw_val.strip()):
+            continue
+
+        num = _parse_numeric(raw_val)
+        if num is None:
+            problems.append(Problem(
+                scope=VARIABLE,
+                var_name=name,
+                field=attr_name,
+                severity=ERROR,
+                message=f"'{attr_name}' must be a numeric value matching {dt.name}, not '{raw_val}'.",
+                invalid_value=str(raw_val),
+            ))
+            continue
+
+        if np.issubdtype(dt, np.integer):
+            info = np.iinfo(dt)
+            if isinstance(num, (float, np.floating)) and not math.isfinite(float(num)):
+                problems.append(Problem(
+                    scope=VARIABLE,
+                    var_name=name,
+                    field=attr_name,
+                    severity=ERROR,
+                    message=f"'{attr_name}' ({raw_val}) cannot be NaN or infinite for integer type {dt.name}.",
+                    invalid_value=str(raw_val),
+                ))
+                continue
+            if isinstance(num, (float, np.floating)) and not float(num).is_integer():
+                problems.append(Problem(
+                    scope=VARIABLE,
+                    var_name=name,
+                    field=attr_name,
+                    severity=ERROR,
+                    message=f"'{attr_name}' ({raw_val}) cannot have a fractional value for integer type {dt.name}.",
+                    invalid_value=str(raw_val),
+                ))
+                continue
+            if not (info.min <= num <= info.max):
+                problems.append(Problem(
+                    scope=VARIABLE,
+                    var_name=name,
+                    field=attr_name,
+                    severity=ERROR,
+                    message=f"'{attr_name}' ({raw_val}) is out of range for {dt.name} ({info.min} to {info.max}).",
+                    invalid_value=str(raw_val),
+                ))
+                continue
+
+        elif np.issubdtype(dt, np.floating):
+            info = np.finfo(dt)
+            if math.isfinite(num) and not (info.min <= num <= info.max):
+                problems.append(Problem(
+                    scope=VARIABLE,
+                    var_name=name,
+                    field=attr_name,
+                    severity=ERROR,
+                    message=f"'{attr_name}' ({raw_val}) overflows {dt.name} range.",
+                    invalid_value=str(raw_val),
+                ))
+                continue
+
+        parsed_attrs[attr_name] = num
+        if _FILL_ATTR_RE.match(attr_name):
+            parsed_fill_values[attr_name] = num
+
+    if len(parsed_fill_values) > 1:
+        items = list(parsed_fill_values.items())
+        ref_name, ref_raw = items[0]
+        ref_val = dt.type(ref_raw)
+
+        for other_name, other_raw in items[1:]:
+            other_val = dt.type(other_raw)
+            both_nan = math.isnan(ref_val) and math.isnan(other_val)
+            if not both_nan and ref_val != other_val:
+                problems.append(Problem(
+                    scope=VARIABLE,
+                    var_name=name,
+                    field=other_name,
+                    severity=ERROR,
+                    message=f"'{other_name}' ({other_raw}) must equal '{ref_name}' ({ref_raw}).",
+                ))
+
+    if "valid_min" in parsed_attrs and "valid_max" in parsed_attrs:
+        vmin = dt.type(parsed_attrs["valid_min"])
+        vmax = dt.type(parsed_attrs["valid_max"])
+        if not (math.isnan(vmin) or math.isnan(vmax)) and vmin > vmax:
+            problems.append(Problem(
+                scope=VARIABLE,
+                var_name=name,
+                field="valid_min",
+                severity=ERROR,
+                message=(
+                    f"'valid_min' ({parsed_attrs['valid_min']}) must be less than "
+                    f"'valid_max' ({parsed_attrs['valid_max']})."
+                ),
+            ))
+
+    return problems
+
+
+def _is_temperature_variable(
+    name: str,
+    var: dict,
+    parameter_map: Optional[dict[str, str]] = None,
+) -> bool:
+    if var.get("var_type") in {"qc", "dm", "instrument", "coordinate"}:
+        return False
+
+    for attr in ("standard_name", "long_name"):
+        val = var.get(attr)
+        if isinstance(val, str) and "temperature" in val.strip().lower():
+            return True
+
+    if parameter_map:
+        mapped = parameter_map.get(str(name).strip().upper(), "")
+        if mapped.endswith("temperature") or "temperature" in mapped:
+            return True
+
+    units = var.get("units")
+    if Unit is not None and isinstance(units, str) and units.strip():
+        try:
+            u = Unit(units.strip())
+            if u.is_convertible(Unit("K")):
+                return True
+        except ValueError:
+            pass
+
+    return False
+
+
+def _temperature_units_metadata_problems(
+    name: str,
+    var: dict,
+    parameter_map: Optional[dict[str, str]] = None,
+) -> list[Problem]:
+    """
+    CF §3.1.2 (v1.11+): variables representing temperature quantities should define
+    `units_metadata` as one of 'temperature: on_scale', 'temperature: difference',
+    or 'temperature: unknown'.
+    """
+    if not _is_temperature_variable(name, var, parameter_map=parameter_map):
+        return []
+
+    extra_attrs = var.get("extra_attrs")
+    attrs = extra_attrs if isinstance(extra_attrs, dict) else {}
+    raw_val = (
+        var.get("units_metadata")
+        if var.get("units_metadata") is not None
+        else attrs.get("units_metadata")
+    )
+
+    if isinstance(raw_val, bytes):
+        raw_val = raw_val.decode(errors="replace")
+    val = raw_val.strip() if isinstance(raw_val, str) else None
+
+    if not val:
+        link_text = "CF Conventions §3.1.2"
+        return [Problem(
+            scope=VARIABLE,
+            var_name=name,
+            field="units_metadata",
+            severity=WARNING,
+            message=(
+                f"Variable '{name}' represents a temperature quantity and should "
+                f"include a 'units_metadata' attribute set to one of: "
+                f"{', '.join(repr(v) for v in _UNITS_METADATA_TEMPERATURE_VALUES)} "
+                f"({link_text})."
+            ),
+            valid_options=list(_UNITS_METADATA_TEMPERATURE_VALUES),
+            link_text=link_text,
+            link_url="https://cfconventions.org/Data/cf-conventions/cf-conventions-1.11/cf-conventions.html#temperature-units",
+        )]
+
+    if val not in _UNITS_METADATA_TEMPERATURE_VALUES:
+        return [Problem(
+            scope=VARIABLE,
+            var_name=name,
+            field="units_metadata",
+            severity=WARNING,
+            message=(
+                f"'units_metadata' should be one of: "
+                f"{', '.join(repr(v) for v in _UNITS_METADATA_TEMPERATURE_VALUES)}."
+            ),
+            invalid_value=val,
+            valid_options=list(_UNITS_METADATA_TEMPERATURE_VALUES),
+        )]
+
+    return []
+
+
+def _cell_methods_problems(variables: list[dict]) -> list[Problem]:
+    """
+    CF §7.3 / Appendix E:
+    Verify every `<name>: <method>` entry in `cell_methods` references an existing
+    dimension or coordinate variable and uses a valid CF Appendix E method.
+    """
+    known_names: set[str] = set()
+    for var in variables or []:
+        if not isinstance(var, dict):
+            continue
+        v_name = var.get("name")
+        if isinstance(v_name, str) and v_name.strip():
+            v_name = v_name.strip()
+            axis_val = str(
+                var.get("axis")
+                or (var.get("extra_attrs") or {}).get("axis")
+                or (var.get("attributes") or {}).get("axis")
+                or ""
+            ).strip().upper()
+            if var.get("var_type") == "coordinate" or axis_val in _AXIS_ORDER:
+                known_names.add(v_name)
+
+        raw_dims = var.get("dimensions")
+        if isinstance(raw_dims, (list, tuple)):
+            dims = [str(d).strip() for d in raw_dims if str(d).strip()]
+        elif isinstance(raw_dims, str):
+            dims = raw_dims.strip().split()
+        else:
+            dims = []
+        known_names.update(dims)
+
+    problems: list[Problem] = []
+    for var in variables or []:
+        if not isinstance(var, dict):
+            continue
+        extra_attrs = var.get("extra_attrs") or {}
+        attributes = var.get("attributes") or {}
+        raw_cm = (
+            var.get("cell_methods")
+            if var.get("cell_methods") is not None
+            else extra_attrs.get("cell_methods")
+            if "cell_methods" in extra_attrs
+            else attributes.get("cell_methods")
+        )
+        if isinstance(raw_cm, bytes):
+            raw_cm = raw_cm.decode(errors="replace")
+        if raw_cm is None or (isinstance(raw_cm, str) and not raw_cm.strip()):
+            continue
+
+        var_name = var.get("name") or "(unnamed)"
+        if not isinstance(raw_cm, str):
+            problems.append(Problem(
+                scope=VARIABLE,
+                var_name=var_name,
+                field="cell_methods",
+                severity=WARNING,
+                message="cell_methods must be a string of '<name>: <method>' entries (CF §7.3).",
+                invalid_value=raw_cm if isinstance(raw_cm, (int, float, bool)) else None,
+            ))
+            continue
+
+        cm_text = raw_cm.strip()
+        stripped_text = re.sub(r"\([^)]*\)", " ", cm_text)
+        matches = list(_CELL_METHOD_ENTRY_RE.finditer(stripped_text))
+
+        if not matches:
+            problems.append(Problem(
+                scope=VARIABLE,
+                var_name=var_name,
+                field="cell_methods",
+                severity=WARNING,
+                message=(
+                    f"Invalid cell_methods syntax '{cm_text}'. Expected '<name>: <method>' "
+                    f"(valid CF Appendix E methods: {', '.join(sorted(_CF_CELL_METHODS))}; CF §7.3)."
+                ),
+                invalid_value=cm_text,
+            ))
+            continue
+
+        residual = stripped_text
+        for m in reversed(matches):
+            residual = residual[:m.start()] + " " + residual[m.end():]
+        if residual.strip():
+            problems.append(Problem(
+                scope=VARIABLE,
+                var_name=var_name,
+                field="cell_methods",
+                severity=WARNING,
+                message=(
+                    f"Could not parse all entries in cell_methods '{cm_text}'. "
+                    "Use '<name>: <method>' format separated by spaces (CF §7.3)."
+                ),
+                invalid_value=cm_text,
+            ))
+            continue
+
+        for m in matches:
+            names_part = m.group(1)
+            method = m.group(2).strip().lower()
+
+            for ref_name in (part.strip() for part in names_part.split(":")):
+                if ref_name not in known_names:
+                    problems.append(Problem(
+                        scope=VARIABLE,
+                        var_name=var_name,
+                        field="cell_methods",
+                        severity=WARNING,
+                        message=(
+                            f"'{ref_name}' in cell_methods is not an existing dimension or "
+                            "coordinate variable in the file (CF §7.3)."
+                        ),
+                        invalid_value=ref_name,
+                    ))
+
+            if method not in _CF_CELL_METHODS:
+                problems.append(Problem(
+                    scope=VARIABLE,
+                    var_name=var_name,
+                    field="cell_methods",
+                    severity=WARNING,
+                    message=(
+                        f"'{m.group(2).strip()}' is not a valid CF Appendix E cell method. "
+                        f"Expected one of: {', '.join(sorted(_CF_CELL_METHODS))} (CF §7.3)."
+                    ),
+                    invalid_value=m.group(2).strip(),
+                    valid_options=sorted(_CF_CELL_METHODS),
+                ))
+
+    return problems
+
+
+def _ancillary_reference_problems(variables: list[dict]) -> list[Problem]:
+    variable_names = {
+        var.get("name")
+        for var in variables
+        if isinstance(var.get("name"), str)
+    }
+    problems = []
+
+    for var in variables:
+        extra_attrs = var.get("extra_attrs")
+        if not isinstance(extra_attrs, dict):
+            continue
+
+        for field in ("ancillary_variable", "ancillary_variables"):
+            value = extra_attrs.get(field)
+            if value is None:
+                continue
+            if hasattr(value, "tolist"):
+                value = value.tolist()
+            values = value if isinstance(value, (list, tuple)) else [value]
+            references = []
+            for item in values:
+                if isinstance(item, bytes):
+                    item = item.decode()
+                references.extend(str(item).replace(",", " ").split())
+
+            missing = list(dict.fromkeys(
+                name for name in references if name not in variable_names
+            ))
+            if missing:
+                problems.append(Problem(
+                    scope=VARIABLE,
+                    var_name=var.get("name") or "(unnamed)",
+                    field=field,
+                    message=(
+                        f"Referenced variable(s) not found: {', '.join(missing)}."
+                    ),
+                ))
+
+    return problems
+
+
+def _get_ancillary_list(var: dict) -> list[str]:
+    raw = (
+        var.get("ancillary_variables")
+        or (var.get("extra_attrs") or {}).get("ancillary_variables")
+        or (var.get("attributes") or {}).get("ancillary_variables")
+        or ""
+    )
+    if isinstance(raw, list):
+        return [str(x).strip() for x in raw if str(x).strip()]
+    return str(raw).strip().split()
