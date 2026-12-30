@@ -13,6 +13,13 @@ import math
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Optional, Sequence
+import json
+import os
+import re
+import xml.etree.ElementTree as ET
+import numpy as np
+
+from portal_core.utils.vocabularies import get_file_mtime_ns, resolve_vocabulary_path
 
 # --------------------------------------------------------------
 # Constants
@@ -32,6 +39,14 @@ VARIABLE_STRING_FIELDS = (
     "units",
 )
 
+_FILL_VALUE_ALIAS_RE = re.compile(r"^_*fill[\s_-]*value_*$", re.IGNORECASE)
+
+CF_STANDARD_NAMES_LINK_TEXT = "CF Standard Name Table"
+CF_STANDARD_NAMES_LINK_URL = (
+    "https://cfconventions.org/Data/cf-standard-names/current/build/cf-standard-name-table.html"
+)
+
+_CF_CACHE: Optional[tuple[int, dict]] = None
 
 @dataclass(frozen=True)  # frozen=True makes it immutable.
 class Problem:
@@ -285,3 +300,167 @@ def warning_count_by_variable(problems: list) -> dict:
         if p["scope"] == VARIABLE and p["severity"] == WARNING:
             counts[p["var_name"]] = counts.get(p["var_name"], 0) + 1
     return counts
+
+# --------------------------------------------------------------
+# Numeric, _FillValue, flag_values, and CF standard-name helpers
+# --------------------------------------------------------------
+def _parse_numeric(val):
+    """Return a float/int if val is numeric (or a numeric string, including CDL 'NaNf'/'-999.0f'), else None."""
+    if isinstance(val, bool) or val is None:
+        return None
+    if isinstance(val, (int, float, np.number)):
+        return val
+    if isinstance(val, str):
+        s = val.strip()
+        if not s:
+            return None
+        try:
+            return int(s)
+        except ValueError:
+            try:
+                return float(s)
+            except ValueError:
+                if len(s) > 1 and s[-1] in ("f", "F", "d", "D"):
+                    try:
+                        return float(s[:-1])
+                    except ValueError:
+                        return None
+                return None
+    return None
+
+
+def _is_fill_value_alias(key: str) -> bool:
+    return bool(isinstance(key, str) and _FILL_VALUE_ALIAS_RE.match(key.strip()))
+
+
+def _parse_flag_values(raw: Any) -> set[str]:
+    """Normalize a flag_values scalar, list, or comma/space-separated string into canonical tokens."""
+    if raw is None:
+        return set()
+    if hasattr(raw, "tolist"):
+        raw = raw.tolist()
+    if isinstance(raw, (list, tuple, set)):
+        items = raw
+    elif isinstance(raw, bytes):
+        items = raw.decode("utf-8", errors="replace").replace(",", " ").split()
+    else:
+        s = str(raw).strip()
+        if not s:
+            return set()
+        items = s.split(",") if "," in s else s.split()
+
+    normalized: set[str] = set()
+    for item in items:
+        if isinstance(item, bytes):
+            item = item.decode("utf-8", errors="replace")
+        t = str(item).strip().strip("\x00")
+        if not t:
+            continue
+        num = _parse_numeric(t)
+        if isinstance(num, (int, float, np.number)):
+            f = float(num)
+            if math.isnan(f):
+                normalized.add("nan")
+            else:
+                normalized.add(str(int(f)) if f.is_integer() else str(f))
+        else:
+            normalized.add(t)
+    return normalized
+
+
+def _extract_var_fill_raw(var: dict) -> tuple[Any, str]:
+    """Return (raw_fill_value, field_name) from top-level or extra_attrs, or (None, '_FillValue')."""
+    if not isinstance(var, dict):
+        return None, "_FillValue"
+
+    top_fill = _blank_to_none(var.get("_FillValue"))
+    if top_fill is not None:
+        return top_fill, "_FillValue"
+
+    extra = var.get("extra_attrs") or {}
+    if "_FillValue" in extra:
+        val = _blank_to_none(extra.get("_FillValue"))
+        if val is not None:
+            return val, "_FillValue"
+
+    for key, raw_val in extra.items():
+        if _is_fill_value_alias(key):
+            val = _blank_to_none(raw_val)
+            if val is not None:
+                return val, "_FillValue"
+
+    return None, "_FillValue"
+
+
+def _fill_values_match(orig_raw: Any, curr_raw: Any, raw_dtype: str | None) -> bool:
+    orig_num = _parse_numeric(orig_raw)
+    curr_num = _parse_numeric(curr_raw)
+    if orig_num is None or curr_num is None:
+        return str(orig_raw).strip() == str(curr_raw).strip()
+
+    try:
+        dt = np.dtype(raw_dtype) if raw_dtype else None
+    except TypeError:
+        dt = None
+
+    if dt is not None and (np.issubdtype(dt, np.floating) or np.issubdtype(dt, np.integer)):
+        try:
+            c1 = dt.type(orig_num)
+            c2 = dt.type(curr_num)
+            if np.issubdtype(dt, np.floating):
+                if np.isnan(c1) and np.isnan(c2):
+                    return True
+                if np.isnan(c1) != np.isnan(c2):
+                    return False
+                return bool(c1 == c2 or np.isclose(c1, c2, rtol=1e-6, atol=0.0))
+            return bool(c1 == c2)
+        except (TypeError, ValueError, OverflowError):
+            pass
+
+    if isinstance(orig_num, float) and isinstance(curr_num, float):
+        if math.isnan(orig_num) and math.isnan(curr_num):
+            return True
+        return bool(orig_num == curr_num or math.isclose(orig_num, curr_num, rtol=1e-6, atol=0.0))
+    return orig_num == curr_num
+
+
+def _get_cf_standard_names(fallback_dir: Optional[str] = None) -> dict:
+    """Load and mtime-cache CF standard names (JSON or XML) from the vocabulary store."""
+    global _CF_CACHE
+    assets_dir = fallback_dir or os.path.join(os.path.dirname(__file__), "..", "assets")
+    json_path = resolve_vocabulary_path("cf_standard_names.json", fallback_dir=assets_dir)
+    xml_path = resolve_vocabulary_path("cf-standard-name-table.xml", fallback_dir=assets_dir)
+    mtime_ns = get_file_mtime_ns(json_path) or get_file_mtime_ns(xml_path)
+
+    if isinstance(_CF_CACHE, tuple) and _CF_CACHE[0] == mtime_ns:
+        return _CF_CACHE[1]
+
+    try:
+        if json_path.is_file():
+            with open(json_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                _CF_CACHE = (mtime_ns, data)
+                return data
+
+        cf_dict = {}
+        tree = ET.parse(xml_path)
+        root = tree.getroot()
+
+        for entry in root.findall("entry"):
+            name = entry.get("id")
+            units = entry.findtext("canonical_units")
+            if name and units:
+                cf_dict[name] = units
+
+        for alias in root.findall("alias"):
+            alias_name = alias.get("id")
+            target_name = alias.findtext("entry_id")
+            if alias_name and target_name and target_name in cf_dict:
+                cf_dict[alias_name] = cf_dict[target_name]
+
+        _CF_CACHE = (mtime_ns, cf_dict)
+        return cf_dict
+    except Exception as e:
+        print(f"CF LOCAL READ ERROR: {e}")
+        return {}
