@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import yaml
 
+DEFAULT_LOGO_FILENAME = "logo-PMEL-lockup-light_noaaPMEL_horizontal_rgb_2024.png"
+
 class Config:
     def __init__(self, path):
         self.path = Path(path)
@@ -16,8 +18,8 @@ class Config:
         self.ORGANIZATION_SHORT_NAME = branding["organization_short_name"]
         self.PAGE_TITLE = branding["page_title"]
         self.VERSION = branding["version"]
-        self.HEADER_LOGO = branding["header_logo"]
-        self.FOOTER_LOGO = branding["footer_logo"]
+        self.HEADER_LOGO = branding.get("header_logo") or DEFAULT_LOGO_FILENAME
+        self.FOOTER_LOGO = branding.get("footer_logo") or DEFAULT_LOGO_FILENAME
         
         contact = data["contact"]
         links = contact["footer_links"]

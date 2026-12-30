@@ -621,6 +621,8 @@ def register_netcdf_save_callbacks(app, portal) -> None:
         Output("metadata-problems-store", "data", allow_duplicate=True),
         Output("metadata-validation-mode", "data", allow_duplicate=True),
         Output("submissions", "rowData", allow_duplicate=True),
+        Output("edited-parsed-data-store", "data", allow_duplicate=True),
+        Output("metadata-diff-store", "data", allow_duplicate=True),
         Input("btn-save-metadata", "n_clicks"),
         Input("btn-save-close-metadata", "n_clicks"),
         State("current-submission", "data"),
@@ -758,6 +760,8 @@ def register_netcdf_save_callbacks(app, portal) -> None:
                     no_update,
                     no_update,
                     no_update,
+                    no_update,
+                    no_update,
                 )
             with Session(postgres_engine) as session:
                 portal.save_metadata(
@@ -771,6 +775,8 @@ def register_netcdf_save_callbacks(app, portal) -> None:
             return (
                 no_update,
                 html.Div(f"Failed to save metadata: {e}", style={"color": "#f76f6f", "fontSize": "12px"}),
+                no_update,
+                no_update,
                 no_update,
                 no_update,
                 no_update,
@@ -793,6 +799,23 @@ def register_netcdf_save_callbacks(app, portal) -> None:
         )
         grid_rows = _persist_and_refresh_validation_counts(submission_id, problems)
 
+        next_edited_data = {
+            **(edited_parsed_data or {}),
+            **netcdf_metadata_dict,
+            "_submission_id": submission_id,
+            "_filename": filename,
+            "_global_extra_keys": global_extra_keys,
+        }
+        has_matching_orig = (
+            isinstance(original_parsed_data, dict)
+            and original_parsed_data.get("_submission_id") == submission_id
+        )
+        next_diff = (
+            portal.build_diff(original_parsed_data, next_edited_data)
+            if has_matching_orig
+            else no_update
+        )
+        
         try:
             portal.enqueue_post_save_export(str(submission_id))
         except Exception:
@@ -877,6 +900,8 @@ def register_netcdf_save_callbacks(app, portal) -> None:
                 problems,
                 validation_mode,
                 grid_rows,
+                next_edited_data,
+                next_diff,
             )
 
         if errors:
@@ -897,6 +922,8 @@ def register_netcdf_save_callbacks(app, portal) -> None:
             [],
             validation_mode,
             grid_rows,
+            next_edited_data,
+            next_diff,
         )
 
     @app.callback(

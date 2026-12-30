@@ -98,30 +98,84 @@ def register_variables_callbacks(app, portal) -> None:
         return children_patch, store_patch
 
     @app.callback(
-        Output({"type": "nc-var-extra-attr-row", "index": MATCH, "attr_uid": MATCH}, "children"),
-        Output({"type": "nc-var-extra-attr-row", "index": MATCH, "attr_uid": MATCH}, "style"),
-        Input({"type": "btn-action-nc-var-extra-attr", "index": MATCH, "attr_uid": MATCH}, "n_clicks"),
-        State({"type": "btn-action-nc-var-extra-attr", "index": MATCH, "attr_uid": MATCH}, "children"),
-        State({"type": "nc-var-extra-attr-key", "index": MATCH, "attr_uid": MATCH}, "value"),
-        State({"type": "nc-var-extra-attr-value", "index": MATCH, "attr_uid": MATCH}, "value"),
-        State({"type": "nc-var-extra-attr-row", "index": MATCH, "attr_uid": MATCH}, "style"),
-        State({"type": "nc-var-extra-store", "index": MATCH}, "data"),
+        Output({"type": "nc-var-extra-store", "index": ALL}, "data", allow_duplicate=True),
+        Output({"type": "nc-var-extra-attr-row", "index": ALL, "attr_uid": ALL}, "children", allow_duplicate=True),
+        Output({"type": "nc-var-extra-attr-row", "index": ALL, "attr_uid": ALL}, "style", allow_duplicate=True),
+        Input({"type": "btn-action-nc-var-extra-attr", "index": ALL, "attr_uid": ALL}, "n_clicks"),
+        State({"type": "nc-var-extra-attr-key", "index": ALL, "attr_uid": ALL}, "id"),
+        State({"type": "nc-var-extra-attr-key", "index": ALL, "attr_uid": ALL}, "value"),
+        State({"type": "nc-var-extra-attr-value", "index": ALL, "attr_uid": ALL}, "id"),
+        State({"type": "nc-var-extra-attr-value", "index": ALL, "attr_uid": ALL}, "value"),
+        State({"type": "nc-var-extra-attr-row", "index": ALL, "attr_uid": ALL}, "id"),
+        State({"type": "nc-var-extra-attr-row", "index": ALL, "attr_uid": ALL}, "style"),
+        State({"type": "nc-var-extra-store", "index": ALL}, "id"),
+        State({"type": "nc-var-extra-store", "index": ALL}, "data"),
         prevent_initial_call=True,
     )
-    def toggle_var_extra_attr_row_ui(n_clicks, current_btn_label, key, value, row_style, store):
-        if not n_clicks:
+    def toggle_var_extra_attr_row(
+        n_clicks_list,
+        key_ids,
+        key_values,
+        value_ids,
+        value_values,
+        row_ids,
+        row_styles,
+        store_ids,
+        store_datas,
+    ):
+        triggered = ctx.triggered or []
+        if len(triggered) != 1 or not triggered[0].get("value") or not isinstance(ctx.triggered_id, dict):
             raise PreventUpdate
 
-        var_uid = ctx.triggered_id["index"]
-        attr_uid = ctx.triggered_id["attr_uid"]
+        target_var_uid = ctx.triggered_id["index"]
+        target_attr_uid = ctx.triggered_id["attr_uid"]
+        target_pair = (target_var_uid, target_attr_uid)
 
-        entry = next((e for e in (store or []) if e["uid"] == attr_uid), None)
-        is_original = entry.get("is_original", "False") if entry else False
+        target_entry = None
+        for s_id, s_data in zip(store_ids or [], store_datas or []):
+            if s_id["index"] == target_var_uid:
+                target_entry = next((e for e in (s_data or []) if e["uid"] == target_attr_uid), None)
+                break
+        if target_entry is None:
+            raise PreventUpdate
 
+        keys_by_pair = {
+            (i["index"], i["attr_uid"]): v for i, v in zip(key_ids or [], key_values or [])
+        }
+        vals_by_pair = {
+            (i["index"], i["attr_uid"]): v for i, v in zip(value_ids or [], value_values or [])
+        }
+        is_original = bool(target_entry.get("is_original", False))
+        new_removed = not bool(target_entry.get("removed", False))
+
+        updated_stores = []
+        for s_id, s_data in zip(store_ids or [], store_datas or []):
+            if s_id["index"] != target_var_uid:
+                updated_stores.append(no_update)
+                continue
+            current_data = s_data or []
+            if not is_original:
+                updated_stores.append([e for e in current_data if e["uid"] != target_attr_uid])
+            else:
+                updated_stores.append([
+                    {**e, "removed": new_removed} if e["uid"] == target_attr_uid else e
+                    for e in current_data
+                ])
+
+        row_children_out = []
+        row_styles_out = []
         if not is_original:
-            return [], {**(row_style or {}), "display": "none"}
+            for r_id, r_style in zip(row_ids or [], row_styles or []):
+                if (r_id["index"], r_id["attr_uid"]) == target_pair:
+                    row_children_out.append([])
+                    row_styles_out.append({**(r_style or {}), "display": "none"})
+                else:
+                    row_children_out.append(no_update)
+                    row_styles_out.append(no_update)
+            return updated_stores, row_children_out, row_styles_out
 
-        new_removed = current_btn_label == "Remove"
+        row_key = keys_by_pair.get(target_pair, target_entry.get("key", ""))
+        row_val = vals_by_pair.get(target_pair, target_entry.get("value", ""))
         row_container_style = {
             "backgroundColor": "#1c1c1c" if new_removed else "#252525",
             "border": "1px solid #333" if new_removed else "1px solid #2a2a2a",
@@ -133,57 +187,22 @@ def register_variables_callbacks(app, portal) -> None:
             "marginBottom": "6px",
             "opacity": "0.55" if new_removed else "1",
         }
-        return _extra_attr_row_children(
-            uid=attr_uid,
-            key=key,
-            value=value,
-            var_uid=var_uid,
+        updated_children = _extra_attr_row_children(
+            uid=target_attr_uid,
+            key=row_key,
+            value=row_val,
+            var_uid=target_var_uid,
             removed=new_removed,
             is_original=True,
-        ), row_container_style
-
-    @app.callback(
-        Output({"type": "nc-var-extra-store", "index": ALL}, "data", allow_duplicate=True),
-        Input({"type": "btn-action-nc-var-extra-attr", "index": ALL, "attr_uid": ALL}, "n_clicks"),
-        State({"type": "btn-action-nc-var-extra-attr", "index": ALL, "attr_uid": ALL}, "id"),
-        State({"type": "btn-action-nc-var-extra-attr", "index": ALL, "attr_uid": ALL}, "children"),
-        State({"type": "nc-var-extra-store", "index": ALL}, "id"),
-        State({"type": "nc-var-extra-store", "index": ALL}, "data"),
-        prevent_initial_call=True,
-    )
-    def sync_var_extra_store_toggle(n_clicks_list, id_list, label_list, store_ids, store_datas):
-        if not ctx.triggered_id:
-            raise PreventUpdate
-
-        target_var_uid = ctx.triggered_id["index"]
-        target_attr_uid = ctx.triggered_id["attr_uid"]
-
-        clicked_idx = next(
-            i
-            for i, identity in enumerate(id_list)
-            if identity["index"] == target_var_uid and identity["attr_uid"] == target_attr_uid
         )
-        action_label = label_list[clicked_idx]
-        new_removed = action_label == "Undo"
-
-        updated_outputs = []
-        for s_id, s_data in zip(store_ids, store_datas):
-            if s_id["index"] != target_var_uid:
-                updated_outputs.append(no_update)
-                continue
-
-            current_data = s_data or []
-            entry = next((e for e in current_data if e["uid"] == target_attr_uid), None)
-            if entry is None:
-                updated_outputs.append(no_update)
-            elif not entry.get("is_original", False):
-                updated_outputs.append([e for e in current_data if e["uid"] != target_attr_uid])
+        for r_id in row_ids or []:
+            if (r_id["index"], r_id["attr_uid"]) == target_pair:
+                row_children_out.append(updated_children)
+                row_styles_out.append(row_container_style)
             else:
-                updated_outputs.append([
-                    {**e, "removed": new_removed} if e["uid"] == target_attr_uid else e
-                    for e in current_data
-                ])
-        return updated_outputs
+                row_children_out.append(no_update)
+                row_styles_out.append(no_update)
+        return updated_stores, row_children_out, row_styles_out
 
     @app.callback(
         Output("nc-var-filter-store", "data"),

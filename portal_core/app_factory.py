@@ -19,10 +19,14 @@ from portal_core.utils import (
 )
 from portal_core.tasks import register_portal_core_tasks
 
- # Create an instance of Celery
+# Create an instance of Celery
 celery_app = Celery(
     broker=os.environ.get("REDIS_URL", "redis://127.0.0.1:6379"),
     backend=os.environ.get("REDIS_URL", "redis://127.0.0.1:6379"),
+)
+celery_app.conf.task_default_queue = os.environ.get(
+    "CELERY_DEFAULT_QUEUE",
+    "workspace" if os.environ.get("DASH_ENTERPRISE_ENV") == "WORKSPACE" else "celery",
 )
 scan_uploaded_file_task = register_portal_core_tasks(celery_app)
 
@@ -51,11 +55,26 @@ def create_app(portal, config_path):
     ROUTES_PREFIX = os.getenv("DASH_ROUTES_PATHNAME_PREFIX", "/")
     extra_css, extra_js = [], []
     portal_assets = portal.asset_path()
-    if portal_assets is not None:
-        @server.route(f"{ROUTES_PREFIX}{PORTAL_ASSETS_SEGMENT}/<path:filename>")
-        def portal_asset(filename):
-            return flask.send_from_directory(str(portal_assets), filename)
+    config_assets = config.path.parent / "assets"
+    core_assets = Path(__file__).parent / "assets"
 
+    asset_search_dirs = []
+    for candidate in (portal_assets, config_assets, core_assets):
+        if candidate is not None and candidate.is_dir():
+            resolved = candidate.resolve()
+            if resolved not in asset_search_dirs:
+                asset_search_dirs.append(resolved)
+
+    @server.route(f"{ROUTES_PREFIX}{PORTAL_ASSETS_SEGMENT}/<path:filename>")
+    def portal_asset(filename):
+        for asset_dir in asset_search_dirs:
+            target = (asset_dir / filename).resolve()
+            if target.is_relative_to(asset_dir) and target.is_file():
+                rel_name = target.relative_to(asset_dir).as_posix()
+                return flask.send_from_directory(str(asset_dir), rel_name)
+        flask.abort(404)
+
+    if portal_assets is not None:
         for f in sorted(p for p in portal_assets.iterdir() if p.is_file()):
             url = f"{portal_asset_url(f.name)}?m={int(f.stat().st_mtime)}"
             if f.suffix == ".css":

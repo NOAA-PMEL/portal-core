@@ -155,9 +155,9 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             )
 
         df = get_submissions_with_file_lists(user_id, metadata_url).sort_values(by="date_created", ascending=False)
-        vis = HIDDEN_BLOCK if df.empty else VISIBLE_BLOCK
+        vis = VISIBLE_BLOCK
         return (df.to_dict("records"), vis, [], [n], {"display": "none"}, None)
-
+        
     @app.callback(
         [Output("submissions", "selectedRows", allow_duplicate=True)],
         [Input("cancel-selection-btn", "n_clicks")], prevent_initial_call=True,

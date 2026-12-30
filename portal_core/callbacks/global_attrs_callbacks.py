@@ -55,29 +55,64 @@ def register_global_attrs_callbacks(app, portal) -> None:
         return children_patch, store_patch
 
     @app.callback(
-        Output({"type": "nc-extra-attr-row", "index": MATCH}, "children"),
-        Output({"type": "nc-extra-attr-row", "index": MATCH}, "style"),
-        Input({"type": "btn-action-nc-extra-attr", "index": MATCH}, "n_clicks"),
-        State({"type": "btn-action-nc-extra-attr", "index": MATCH}, "children"),
-        State({"type": "nc-extra-attr-key", "index": MATCH}, "value"),
-        State({"type": "nc-extra-attr-value", "index": MATCH}, "value"),
-        State({"type": "nc-extra-attr-row", "index": MATCH}, "style"),
+        Output("nc-extra-attrs-store", "data", allow_duplicate=True),
+        Output({"type": "nc-extra-attr-row", "index": ALL}, "children", allow_duplicate=True),
+        Output({"type": "nc-extra-attr-row", "index": ALL}, "style", allow_duplicate=True),
+        Input({"type": "btn-action-nc-extra-attr", "index": ALL}, "n_clicks"),
+        State({"type": "nc-extra-attr-key", "index": ALL}, "id"),
+        State({"type": "nc-extra-attr-key", "index": ALL}, "value"),
+        State({"type": "nc-extra-attr-value", "index": ALL}, "id"),
+        State({"type": "nc-extra-attr-value", "index": ALL}, "value"),
+        State({"type": "nc-extra-attr-row", "index": ALL}, "id"),
+        State({"type": "nc-extra-attr-row", "index": ALL}, "style"),
         State("nc-extra-attrs-store", "data"),
         prevent_initial_call=True,
     )
-    def toggle_global_attribute_row_ui(n_clicks, current_btn_label, key, value, row_style, store):
-        if not n_clicks:
+    def toggle_global_attribute_row(
+        n_clicks_list,
+        key_ids,
+        key_values,
+        value_ids,
+        value_values,
+        row_ids,
+        row_styles,
+        store,
+    ):
+        triggered = ctx.triggered or []
+        if len(triggered) != 1 or not triggered[0].get("value") or not isinstance(ctx.triggered_id, dict):
             raise PreventUpdate
 
-        uid = ctx.triggered_id["index"]
-        entry = next((e for e in (store or []) if e["uid"] == uid), None)
-        is_original = entry.get("is_original", False) if entry else False
+        target_uid = ctx.triggered_id["index"]
+        store = store or []
+        entry = next((e for e in store if e["uid"] == target_uid), None)
+        if entry is None:
+            raise PreventUpdate
+
+        keys_by_uid = {i["index"]: v for i, v in zip(key_ids or [], key_values or [])}
+        vals_by_uid = {i["index"]: v for i, v in zip(value_ids or [], value_values or [])}
+        is_original = bool(entry.get("is_original", False))
+
+        row_children_out = []
+        row_styles_out = []
 
         if not is_original:
-            return [], {**(row_style or {}), "display": "none"}
+            next_store = [e for e in store if e["uid"] != target_uid]
+            for r_id, r_style in zip(row_ids or [], row_styles or []):
+                if r_id["index"] == target_uid:
+                    row_children_out.append([])
+                    row_styles_out.append({**(r_style or {}), "display": "none"})
+                else:
+                    row_children_out.append(no_update)
+                    row_styles_out.append(no_update)
+            return next_store, row_children_out, row_styles_out
 
-        new_removed = current_btn_label == "Remove"
-
+        new_removed = not bool(entry.get("removed", False))
+        next_store = [
+            {**e, "removed": new_removed} if e["uid"] == target_uid else e
+            for e in store
+        ]
+        row_key = keys_by_uid.get(target_uid, entry.get("key", ""))
+        row_val = vals_by_uid.get(target_uid, entry.get("value", ""))
         row_container_style = {
             "backgroundColor": "#1c1c1c" if new_removed else "#252525",
             "border": "1px solid #333" if new_removed else "1px solid #2a2a2a",
@@ -89,45 +124,22 @@ def register_global_attrs_callbacks(app, portal) -> None:
             "marginBottom": "6px",
             "opacity": "0.55" if new_removed else "1",
         }
-
-        return _extra_attr_row_children(
-            uid=uid,
-            key=key,
-            value=value,
+        updated_children = _extra_attr_row_children(
+            uid=target_uid,
+            key=row_key,
+            value=row_val,
             var_uid=None,
             removed=new_removed,
             is_original=True,
-        ), row_container_style
-
-    @app.callback(
-        Output("nc-extra-attrs-store", "data", allow_duplicate=True),
-        Input({"type": "btn-action-nc-extra-attr", "index": ALL}, "n_clicks"),
-        State({"type": "btn-action-nc-extra-attr", "index": ALL}, "id"),
-        State({"type": "btn-action-nc-extra-attr", "index": ALL}, "children"),
-        State("nc-extra-attrs-store", "data"),
-        prevent_initial_call=True,
-    )
-    def sync_global_attribute_store_toggle(n_clicks_list, id_list, label_list, store):
-        if not ctx.triggered_id:
-            raise PreventUpdate
-
-        target_uid = ctx.triggered_id["index"]
-        clicked_index = next(i for i, identity in enumerate(id_list) if identity["index"] == target_uid)
-        action_label = label_list[clicked_index]
-
-        store = store or []
-        entry = next((e for e in store if e["uid"] == target_uid), None)
-        if entry is None:
-            raise PreventUpdate
-
-        if not entry.get("is_original", "False"):
-            return [e for e in store if e["uid"] != target_uid]
-
-        new_removed = action_label == "Undo"
-        return [
-            {**e, "removed": new_removed} if e["uid"] == target_uid else e
-            for e in store
-        ]
+        )
+        for r_id in row_ids or []:
+            if r_id["index"] == target_uid:
+                row_children_out.append(updated_children)
+                row_styles_out.append(row_container_style)
+            else:
+                row_children_out.append(no_update)
+                row_styles_out.append(no_update)
+        return next_store, row_children_out, row_styles_out
 
     @app.callback(
         Output("nc-extra-attrs-container", "children", allow_duplicate=True),

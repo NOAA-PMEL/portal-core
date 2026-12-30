@@ -26,3 +26,28 @@ def init_db(portal=None):
         conn.execute(text("ALTER TABLE dashboard_user ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(32) NOT NULL DEFAULT 'local'"))
         conn.execute(text("ALTER TABLE dashboard_user ADD COLUMN IF NOT EXISTS provider_sub VARCHAR(255)"))
         conn.execute(text("ALTER TABLE dashboard_user ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255)"))
+
+        had_file_scan_status = (
+            conn.execute(
+                text(
+                    "SELECT 1 FROM information_schema.columns "
+                    "WHERE table_schema = 'public' AND table_name = 'file' AND column_name = 'scan_status'"
+                )
+            ).first()
+            is not None
+        )
+        conn.execute(text("ALTER TABLE file ADD COLUMN IF NOT EXISTS source_file_id INTEGER REFERENCES file(id)"))
+        conn.execute(text("ALTER TABLE file ADD COLUMN IF NOT EXISTS scan_status VARCHAR(32) NOT NULL DEFAULT 'pending_scan'"))
+        conn.execute(text("ALTER TABLE file ADD COLUMN IF NOT EXISTS scan_engine VARCHAR(64)"))
+        conn.execute(text("ALTER TABLE file ADD COLUMN IF NOT EXISTS scan_detail VARCHAR(512)"))
+        conn.execute(text("ALTER TABLE file ADD COLUMN IF NOT EXISTS scanned_at TIMESTAMP"))
+        conn.execute(text("ALTER TABLE file ADD COLUMN IF NOT EXISTS size_bytes BIGINT"))
+        if not had_file_scan_status:
+            conn.execute(
+                text(
+                    "UPDATE file "
+                    "SET scan_status = 'clean', "
+                    "    scan_engine = 'legacy_backfill', "
+                    "    scanned_at = COALESCE(modified, created)"
+                )
+            )

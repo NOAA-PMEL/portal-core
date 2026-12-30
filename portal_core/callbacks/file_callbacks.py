@@ -43,6 +43,35 @@ def _authorize_submission(submission_id: str) -> dict:
 
 
 def _enqueue_file_scan(file_id: int) -> None:
+    import os
+    import threading
+    from portal_core.config_loader import get_config
+
+    try:
+        backend = get_config().SCANNER_BACKEND
+    except RuntimeError:
+        backend = (
+            os.environ.get("SCANNER_BACKEND")
+            or ("workspace" if os.environ.get("DASH_ENTERPRISE_ENV") == "WORKSPACE" else "clamav")
+        ).strip().lower()
+
+    use_celery = os.environ.get("WORKSPACE_USE_CELERY", "").strip().lower() in ("1", "true", "yes")
+    if os.environ.get("DASH_ENTERPRISE_ENV") == "WORKSPACE" and backend == "workspace" and not use_celery:
+        from portal_core.tasks import run_file_scan
+        from portal_core.utils.logger import app_logger as log
+
+        log.info(
+            "[_enqueue_file_scan] Running local Workspace scan for file_id=%s",
+            int(file_id),
+        )
+        threading.Thread(
+            target=run_file_scan,
+            args=(int(file_id),),
+            daemon=True,
+            name=f"workspace-scan-{int(file_id)}",
+        ).start()
+        return
+
     from portal_core.app_factory import celery_app
     from portal_core.tasks import register_portal_core_tasks
 

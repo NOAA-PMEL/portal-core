@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 from pathlib import Path
+import threading
 from typing import Any, Optional
 
 from sqlalchemy import select
@@ -28,6 +30,8 @@ from portal_core.sftp.transport import (
 )
 from portal_core.utils.vocabularies import refresh_vocabularies
 from portal_core.utils.logger import app_logger as log
+
+_NETCDF_EXPORT_LOCK = threading.Lock()
 
 
 def _ensure_in_clean_zone(local_path: Path) -> Path:
@@ -62,6 +66,183 @@ def _assert_submission_files_clean(session: Session, submission_id: str) -> None
         )
 
 
+def run_file_scan(file_id: int) -> dict[str, Any]:
+    """Scan a single uploaded file and promote or quarantine it."""
+    with Session(postgres_engine) as session:
+        file_row: Optional[File] = session.get(File, int(file_id))
+        if file_row is None:
+            log.warning("[run_file_scan] File id=%s no longer exists.", file_id)
+            return {"file_id": file_id, "status": "deleted"}
+
+        if file_row.scan_status == FileScanStatus.CLEAN.value:
+            return {"file_id": file_id, "status": file_row.scan_status}
+
+        submission_id = str(file_row.submission_id)
+        filename = str(file_row.filename)
+        file_row.scan_status = FileScanStatus.SCANNING.value
+        session.commit()
+
+    try:
+        cfg = get_config()
+        backend = cfg.SCANNER_BACKEND
+        settings = cfg.SCANNER_SETTINGS
+    except RuntimeError:
+        backend = None
+        settings = None
+
+    try:
+        scanner = get_malware_scanner(backend=backend, settings=settings)
+        result = promote_or_quarantine_file(
+            submission_id=submission_id,
+            file_id=int(file_id),
+            filename=filename,
+            incoming_raw_root=INCOMING_RAW_DIRECTORY,
+            clean_upload_root=UPLOAD_DIRECTORY,
+            quarantine_root=QUARANTINE_DIRECTORY,
+            scanner=scanner,
+        )
+        final_status = result.verdict.value
+        engine_used = result.engine
+        detail = (result.detail or "")[:512]
+    except Exception as exc:
+        log.exception("[run_file_scan] Unhandled scan failure for file_id=%s", file_id)
+        final_status = ScanVerdict.ERROR.value
+        engine_used = backend or "unknown"
+        detail = f"Scanner exception: {exc}"[:512]
+
+    with Session(postgres_engine) as session:
+        file_row = session.get(File, int(file_id))
+        if file_row is not None:
+            file_row.scan_status = final_status
+            file_row.scan_engine = engine_used
+            file_row.scan_detail = detail
+            file_row.scanned_at = dt.datetime.utcnow()
+            session.commit()
+
+    return {
+        "file_id": int(file_id),
+        "submission_id": submission_id,
+        "filename": filename,
+        "scan_status": final_status,
+        "scan_engine": engine_used,
+        "scan_detail": detail,
+    }
+
+def run_netcdf_export(
+    submission_id: str,
+    portal_global_attr_fields: tuple[str, ...] | list[str] = (),
+) -> dict[str, Any]:
+    """Build a metadata-only patched NetCDF copy + .sha256 sidecar and upsert its File row."""
+    # Deferred so tabular PortalEngine apps and Beat workers don't import netCDF4 on startup.
+    from portal_core.utils.netcdf_parser import (
+        load_netcdf_metadata,
+        load_original_netcdf_metadata,
+    )
+    from portal_core.utils.netcdf_patcher import NetcdfMetadataPatcher
+    from portal_core.utils.submission_export import NETCDF_MIME, generate_derived_file
+
+    sub_id = str(submission_id)
+    attr_fields = tuple(portal_global_attr_fields or ())
+    patcher = NetcdfMetadataPatcher()
+
+    with _NETCDF_EXPORT_LOCK:
+        with Session(postgres_engine) as session:
+            current = load_netcdf_metadata(
+                session,
+                sub_id,
+                portal_global_attr_fields=attr_fields,
+            )
+            if not current:
+                log.info(
+                    "[run_netcdf_export] Skipping submission_id=%s (no parsed NetCDF metadata yet).",
+                    sub_id,
+                )
+                return {"submission_id": sub_id, "status": "skipped", "reason": "no_metadata"}
+
+            original = load_original_netcdf_metadata(session, sub_id)
+
+            def _patch(src: Path, dst: Path) -> None:
+                patcher.patch(
+                    source_path=src,
+                    metadata_dict=current,
+                    output_path=dst,
+                    original_metadata_dict=original,
+                )
+
+            try:
+                result = generate_derived_file(
+                    session,
+                    sub_id,
+                    _patch,
+                    mime=NETCDF_MIME,
+                )
+            except FileNotFoundError as exc:
+                log.warning("[run_netcdf_export] Skipping submission_id=%s: %s", sub_id, exc)
+                return {"submission_id": sub_id, "status": "skipped", "reason": str(exc)}
+            except Exception as exc:
+                session.rollback()
+                log.exception(
+                    "[run_netcdf_export] Failed to generate edited NetCDF for submission_id=%s",
+                    sub_id,
+                )
+                return {"submission_id": sub_id, "status": "error", "detail": str(exc)}
+
+            gen_row = session.get(File, result.generated_file_id)
+            if gen_row is not None:
+                gen_row.modified = dt.datetime.utcnow()
+
+            session.commit()
+
+    log.info(
+        "[run_netcdf_export] GENERATED file_id=%s submission_id=%s output=%s sha256=%s",
+        result.generated_file_id,
+        sub_id,
+        result.relative_filename,
+        result.sha256,
+    )
+    return {
+        "submission_id": sub_id,
+        "status": "generated",
+        "generated_file_id": result.generated_file_id,
+        "output": result.relative_filename,
+        "sha256": result.sha256,
+    }
+
+
+def enqueue_netcdf_export(
+    submission_id: str,
+    portal_global_attr_fields: tuple[str, ...] | list[str] = (),
+) -> None:
+    """Dispatch edited NetCDF export via a local Workspace thread or Celery in production."""
+    sub_id = str(submission_id)
+    attr_fields = list(portal_global_attr_fields or ())
+    use_celery = os.environ.get("WORKSPACE_USE_CELERY", "").strip().lower() in ("1", "true", "yes")
+
+    if os.environ.get("DASH_ENTERPRISE_ENV") == "WORKSPACE" and not use_celery:
+        log.info(
+            "[enqueue_netcdf_export] Running local Workspace export for submission_id=%s",
+            sub_id,
+        )
+        threading.Thread(
+            target=run_netcdf_export,
+            args=(sub_id, attr_fields),
+            daemon=True,
+            name=f"workspace-export-{sub_id}",
+        ).start()
+        return
+
+    # Deferred to avoid circular import with portal_core.app_factory (line 20 imports tasks before celery_app).
+    from portal_core.app_factory import celery_app
+
+    register_portal_core_tasks(celery_app)
+    celery_app.send_task(
+        "portal_core.export_edited_netcdf",
+        kwargs={
+            "submission_id": sub_id,
+            "portal_global_attr_fields": attr_fields,
+        },
+    )
+
 def register_portal_core_tasks(celery_app):
     """Bind portal_core Celery tasks onto `celery_app` idempotently."""
     scan_task_name = "portal_core.scan_uploaded_file"
@@ -74,66 +255,8 @@ def register_portal_core_tasks(celery_app):
             default_retry_delay=3,
         )
         def scan_uploaded_file_task(self, file_id: int) -> dict[str, Any]:
-            with Session(postgres_engine) as session:
-                file_row: Optional[File] = session.get(File, int(file_id))
-                if file_row is None:
-                    log.warning("[scan_uploaded_file_task] File id=%s no longer exists.", file_id)
-                    return {"file_id": file_id, "status": "deleted"}
-
-                if file_row.scan_status == FileScanStatus.CLEAN.value:
-                    return {"file_id": file_id, "status": file_row.scan_status}
-
-                submission_id = str(file_row.submission_id)
-                filename = str(file_row.filename)
-                file_row.scan_status = FileScanStatus.SCANNING.value
-                session.commit()
-
-            try:
-                cfg = get_config()
-                backend = cfg.SCANNER_BACKEND
-                settings = cfg.SCANNER_SETTINGS
-            except RuntimeError:
-                backend = None
-                settings = None
-
-            try:
-                scanner = get_malware_scanner(backend=backend, settings=settings)
-                result = promote_or_quarantine_file(
-                    submission_id=submission_id,
-                    file_id=int(file_id),
-                    filename=filename,
-                    incoming_raw_root=INCOMING_RAW_DIRECTORY,
-                    clean_upload_root=UPLOAD_DIRECTORY,
-                    quarantine_root=QUARANTINE_DIRECTORY,
-                    scanner=scanner,
-                )
-                final_status = result.verdict.value
-                engine_used = result.engine
-                detail = (result.detail or "")[:512]
-            except Exception as exc:
-                log.exception("[scan_uploaded_file_task] Unhandled scan failure for file_id=%s", file_id)
-                final_status = ScanVerdict.ERROR.value
-                engine_used = backend or "unknown"
-                detail = f"Scanner exception: {exc}"[:512]
-
-            with Session(postgres_engine) as session:
-                file_row = session.get(File, int(file_id))
-                if file_row is not None:
-                    file_row.scan_status = final_status
-                    file_row.scan_engine = engine_used
-                    file_row.scan_detail = detail
-                    file_row.scanned_at = dt.datetime.utcnow()
-                    session.commit()
-
-            return {
-                "file_id": int(file_id),
-                "submission_id": submission_id,
-                "filename": filename,
-                "scan_status": final_status,
-                "scan_engine": engine_used,
-                "scan_detail": detail,
-            }
-
+            return run_file_scan(file_id)
+            
     deliver_task_name = "portal_core.deliver_submission_files"
     if deliver_task_name not in celery_app.tasks:
 
@@ -281,6 +404,19 @@ def register_portal_core_tasks(celery_app):
                 return {"updated": [], "failed": [], "skipped": True}
 
             return refresh_vocabularies(cfg.VOCABULARIES)
+
+    export_task_name = "portal_core.export_edited_netcdf"
+    if export_task_name not in celery_app.tasks:
+
+        @celery_app.task(name=export_task_name)
+        def export_edited_netcdf_task(
+            submission_id: str,
+            portal_global_attr_fields: list[str] | None = None,
+        ) -> dict[str, Any]:
+            return run_netcdf_export(
+                submission_id=submission_id,
+                portal_global_attr_fields=portal_global_attr_fields or (),
+            )
 
     # Register periodic refresh schedule on Celery Beat
     try:

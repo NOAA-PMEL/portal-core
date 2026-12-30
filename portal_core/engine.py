@@ -75,6 +75,7 @@ from portal_core.utils.metadata_diff import (
     UNIVERSAL_GLOBAL_ATTR_FIELDS,
     build_metadata_diff,
 )
+from portal_core.tasks import enqueue_netcdf_export
 from portal_core.utils.netcdf_parser import (
     NetcdfParser,
     clone_netcdf_metadata,
@@ -573,7 +574,10 @@ class NetcdfPortalEngine(PortalEngine):
         return []
 
     def enqueue_post_save_export(self, submission_id: str) -> None:
-        """Optional hook to enqueue async bundle generation after upload, save, or carryover."""
+        """Enqueue metadata-only patched NetCDF generation after upload, save, or carryover."""
+        if not self.is_netcdf_export_enabled():
+            return None
+        enqueue_netcdf_export(submission_id, self.global_attr_fields)
         return None
 
     def infer_variable_type(self, name: str) -> str | None:

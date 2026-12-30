@@ -87,7 +87,7 @@ def _build_authenticated_response(user: DashboardUser):
     simple_user = {"id": user.id, "email": user.email}
     df_submissions = get_submissions_with_file_lists(simple_user["id"], metadata_url)
     df_submissions = df_submissions.sort_values(by="date_created", ascending=False)
-    submissions_style = VISIBLE_BLOCK if not df_submissions.empty else HIDDEN_BLOCK
+    submissions_style = VISIBLE_BLOCK
     return [
         json.dumps(simple_user),
         _format_welcome_children(user),
