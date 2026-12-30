@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Optional, Sequence
@@ -27,6 +26,7 @@ except ImportError:  # pragma: no cover
     Unit = None
 
 from portal_core.utils.vocabularies import get_file_mtime_ns, resolve_vocabulary_path
+
 # --------------------------------------------------------------
 # Constants
 # --------------------------------------------------------------
