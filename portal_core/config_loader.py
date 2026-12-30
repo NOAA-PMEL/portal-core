@@ -75,6 +75,25 @@ class Config:
             data.get("vocabulary_refresh_hours", 168)  # default: weekly (7 days)
         )
 
+        # Declarative OAuth/OIDC login providers (secrets & URLs live in env vars)
+        raw_auth_providers = data.get("auth_providers") or []
+        self.AUTH_PROVIDERS = [
+            {
+                "id": str(item["id"]).strip(),
+                "label": str(item.get("label") or item["id"]).strip(),
+                "type": str(item.get("type", "oidc")).strip().lower(),
+                "enabled": bool(item.get("enabled", True)),
+                "client_id_env": item.get("client_id_env"),
+                "client_secret_env": item.get("client_secret_env"),
+                "metadata_url_env": item.get("metadata_url_env"),
+                "scope": item.get("scope"),
+                "acr_values": item.get("acr_values"),
+                "authorize_params": dict(item.get("authorize_params") or {}),
+            }
+            for item in raw_auth_providers
+            if isinstance(item, dict) and item.get("id")
+        ]
+
     def get_archive_config(self, archive_key: str) -> dict:
         return dict(self.ARCHIVE_CONFIGS.get(str(archive_key or "").strip().lower(), {}))
 

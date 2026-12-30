@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from portal_core.config_loader import get_config
 from portal_core.constants import connection_string, postgres_engine
 from portal_core.models.metadata import DashboardUser
 from portal_core.utils.logger import app_logger as log
@@ -20,26 +21,93 @@ login_manager = LoginManager()
 oauth = OAuth()
 
 
-def get_configured_oauth_providers() -> list[dict]:
-    """Return metadata for OAuth/OIDC providers configured via environment variables."""
-    providers = []
-    if os.environ.get("GOOGLE_CLIENT_ID") and os.environ.get("GOOGLE_CLIENT_SECRET"):
-        providers.append({"id": "google", "label": "Continue with Google"})
-    if os.environ.get("GITHUB_CLIENT_ID") and os.environ.get("GITHUB_CLIENT_SECRET"):
-        providers.append({"id": "github", "label": "Continue with GitHub"})
-    if (
-        os.environ.get("OIDC_CLIENT_ID")
-        and os.environ.get("OIDC_CLIENT_SECRET")
-        and os.environ.get("OIDC_METADATA_URL")
-    ):
-        providers.append(
+def _resolve_active_auth_providers() -> list[dict]:
+    """
+    Build the list of enabled OAuth/OIDC providers whose required env vars are set.
+
+    Reads declarative entries from `config.yaml` (`auth_providers:`).
+    If none are declared in `config.yaml`, falls back to legacy env vars
+    (`GOOGLE_*`, `GITHUB_*`, `OIDC_*`) with no hardcoded agency labels.
+    """
+    try:
+        declared = list(getattr(get_config(), "AUTH_PROVIDERS", []) or [])
+    except RuntimeError:
+        declared = []
+
+    if not declared:
+        declared = [
+            {
+                "id": "google",
+                "label": "Continue with Google",
+                "type": "google",
+                "enabled": True,
+                "client_id_env": "GOOGLE_CLIENT_ID",
+                "client_secret_env": "GOOGLE_CLIENT_SECRET",
+                "metadata_url_env": None,
+                "scope": "openid email profile",
+                "acr_values": None,
+                "authorize_params": {},
+            },
+            {
+                "id": "github",
+                "label": "Continue with GitHub",
+                "type": "github",
+                "enabled": True,
+                "client_id_env": "GITHUB_CLIENT_ID",
+                "client_secret_env": "GITHUB_CLIENT_SECRET",
+                "metadata_url_env": None,
+                "scope": "read:user user:email",
+                "acr_values": None,
+                "authorize_params": {},
+            },
             {
                 "id": "oidc",
-                "label": os.environ.get("OIDC_BUTTON_LABEL", "Continue with NOAA CAC / PIV"),
+                "label": os.environ.get("OIDC_BUTTON_LABEL", "Continue with SSO"),
+                "type": "oidc",
+                "enabled": True,
+                "client_id_env": "OIDC_CLIENT_ID",
+                "client_secret_env": "OIDC_CLIENT_SECRET",
+                "metadata_url_env": "OIDC_METADATA_URL",
+                "scope": os.environ.get("OIDC_SCOPE", "openid email profile"),
+                "acr_values": os.environ.get("OIDC_ACR_VALUES"),
+                "authorize_params": {},
+            },
+        ]
+
+    active = []
+    for spec in declared:
+        if not spec.get("enabled", True):
+            continue
+
+        ptype = str(spec.get("type") or "oidc").strip().lower()
+        cid_env = spec.get("client_id_env")
+        csec_env = spec.get("client_secret_env")
+        meta_env = spec.get("metadata_url_env")
+
+        client_id = os.environ.get(cid_env) if cid_env else None
+        client_secret = os.environ.get(csec_env) if csec_env else None
+        if not (client_id and client_secret):
+            continue
+
+        metadata_url = os.environ.get(meta_env) if meta_env else None
+        if ptype == "oidc" and not metadata_url:
+            continue
+
+        active.append(
+            {
+                **spec,
+                "type": ptype,
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "metadata_url": metadata_url,
             }
         )
-    return providers
 
+    return active
+
+def get_configured_oauth_providers() -> list[dict]:
+    """Return UI metadata ({id, label}) for active OAuth/OIDC providers."""
+    return [{"id": p["id"], "label": p["label"]} for p in _resolve_active_auth_providers()]
 
 def _upsert_oauth_user(
     provider: str,
@@ -119,38 +187,40 @@ def init_auth(server: flask.Flask) -> None:
                 session.expunge(user)
             return user
 
-    if os.environ.get("GOOGLE_CLIENT_ID") and os.environ.get("GOOGLE_CLIENT_SECRET"):
-        oauth.register(
-            name="google",
-            client_id=os.environ["GOOGLE_CLIENT_ID"],
-            client_secret=os.environ["GOOGLE_CLIENT_SECRET"],
-            server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
-            client_kwargs={"scope": "openid email profile"},
-        )
+    active_providers = _resolve_active_auth_providers()
+    provider_specs = {p["id"]: p for p in active_providers}
 
-    if os.environ.get("GITHUB_CLIENT_ID") and os.environ.get("GITHUB_CLIENT_SECRET"):
-        oauth.register(
-            name="github",
-            client_id=os.environ["GITHUB_CLIENT_ID"],
-            client_secret=os.environ["GITHUB_CLIENT_SECRET"],
-            access_token_url="https://github.com/login/oauth/access_token",
-            authorize_url="https://github.com/login/oauth/authorize",
-            api_base_url="https://api.github.com/",
-            client_kwargs={"scope": "read:user user:email"},
-        )
-
-    if (
-        os.environ.get("OIDC_CLIENT_ID")
-        and os.environ.get("OIDC_CLIENT_SECRET")
-        and os.environ.get("OIDC_METADATA_URL")
-    ):
-        oauth.register(
-            name="oidc",
-            client_id=os.environ["OIDC_CLIENT_ID"],
-            client_secret=os.environ["OIDC_CLIENT_SECRET"],
-            server_metadata_url=os.environ["OIDC_METADATA_URL"],
-            client_kwargs={"scope": os.environ.get("OIDC_SCOPE", "openid email profile")},
-        )
+    for spec in active_providers:
+        ptype = spec["type"]
+        if ptype == "google":
+            oauth.register(
+                name=spec["id"],
+                client_id=spec["client_id"],
+                client_secret=spec["client_secret"],
+                server_metadata_url=(
+                    spec.get("metadata_url")
+                    or "https://accounts.google.com/.well-known/openid-configuration"
+                ),
+                client_kwargs={"scope": spec.get("scope") or "openid email profile"},
+            )
+        elif ptype == "github":
+            oauth.register(
+                name=spec["id"],
+                client_id=spec["client_id"],
+                client_secret=spec["client_secret"],
+                access_token_url="https://github.com/login/oauth/access_token",
+                authorize_url="https://github.com/login/oauth/authorize",
+                api_base_url="https://api.github.com/",
+                client_kwargs={"scope": spec.get("scope") or "read:user user:email"},
+            )
+        else:
+            oauth.register(
+                name=spec["id"],
+                client_id=spec["client_id"],
+                client_secret=spec["client_secret"],
+                server_metadata_url=spec["metadata_url"],
+                client_kwargs={"scope": spec.get("scope") or "openid email profile"},
+            )
 
     routes_prefix = os.getenv("DASH_ROUTES_PATHNAME_PREFIX", "/")
     if not routes_prefix.endswith("/"):
@@ -159,16 +229,23 @@ def init_auth(server: flask.Flask) -> None:
     @server.route(f"{routes_prefix}auth/login/<provider>")
     def auth_login(provider: str):
         client = oauth.create_client(provider)
-        if client is None:
+        spec = provider_specs.get(provider)
+        if client is None or spec is None:
             flask.abort(404, description=f"OAuth provider '{provider}' is not configured.")
         base_url = flask.request.url.split("?")[0]
         redirect_uri = base_url.replace(f"/auth/login/{provider}", f"/auth/callback/{provider}")
-        return client.authorize_redirect(redirect_uri)
+
+        redirect_kwargs = dict(spec.get("authorize_params") or {})
+        if spec.get("acr_values"):
+            redirect_kwargs.setdefault("acr_values", spec["acr_values"])
+
+        return client.authorize_redirect(redirect_uri, **redirect_kwargs)
 
     @server.route(f"{routes_prefix}auth/callback/<provider>")
     def auth_callback(provider: str):
         client = oauth.create_client(provider)
-        if client is None:
+        spec = provider_specs.get(provider)
+        if client is None or spec is None:
             flask.abort(404, description=f"OAuth provider '{provider}' is not configured.")
 
         token = client.authorize_access_token()
@@ -176,7 +253,7 @@ def init_auth(server: flask.Flask) -> None:
         provider_sub = None
         display_name = None
 
-        if provider == "github":
+        if spec["type"] == "github":
             profile = client.get("user", token=token).json()
             provider_sub = str(profile.get("id")) if profile.get("id") is not None else None
             display_name = profile.get("name") or profile.get("login")
