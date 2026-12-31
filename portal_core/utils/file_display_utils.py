@@ -310,12 +310,18 @@ def build_banner(message, *, tone="ok", spinner=False, close_id="grid-notificati
         else text_span
     )
 
+    resolved_close_id = (
+        {"type": "grid-notifications-close", "index": "banner"}
+        if close_id == "grid-notifications-close"
+        else close_id
+    )
+
     return html.Div(
         [
             content,
             html.Button(
                 "✕",
-                id=close_id,
+                id=resolved_close_id,
                 n_clicks=0,
                 title="Dismiss",
                 style={
@@ -325,7 +331,7 @@ def build_banner(message, *, tone="ok", spinner=False, close_id="grid-notificati
                     "cursor": "pointer",
                     "fontSize": "14px",
                     "lineHeight": "1",
-                    "padding": "0 0 0 12px",
+                    "padding": "4px 4px 4px 12px",
                     "opacity": "0.85",
                     "flexShrink": 0,
                 },

@@ -78,6 +78,9 @@ def register_wizard_callbacks(app):
             except (AuthenticationError, SubmissionAccessError, LookupError):
                 raise exceptions.PreventUpdate
 
+            if target == "metadata":
+                return _PANEL_CLOSED, _OVERLAY_HIDDEN, 0, db_id, no_update, no_update, no_update, no_update, time.time(), no_update
+
             data_list = create_file_list_from_dataframe(
                 get_data_files(db_id, "data"), db_id,
                 show_delete=True, context="wizard", empty_message=empty_data_msg,
@@ -86,8 +89,6 @@ def register_wizard_callbacks(app):
                 get_data_files(db_id, "supplemental"), db_id,
                 show_delete=True, context="wizard", empty_message="No supplemental files uploaded yet",
             )
-            if target == "metadata":
-                return _PANEL_CLOSED, _OVERLAY_HIDDEN, 0, db_id, data_list, supp_list, no_update, no_update, time.time(), no_update
             step_num = 2 if target == "step-2" else 1
             return _PANEL_OPEN, _OVERLAY_VISIBLE, step_num, db_id, data_list, supp_list, no_update, no_update, no_update, no_update
 

@@ -570,15 +570,19 @@ def register_grid_callbacks(app, sha256sum_func, portal):
             return no_update, no_update, no_update
         return [], None, None
         
-    @app.callback(
+    app.clientside_callback(
+        """
+        function(n_clicks_list) {
+            if (!n_clicks_list || !n_clicks_list.some(function(n) { return (n || 0) > 0; })) {
+                return window.dash_clientside.no_update;
+            }
+            return [];
+        }
+        """,
         Output("grid-notifications", "children", allow_duplicate=True),
-        Input("grid-notifications-close", "n_clicks"),
+        Input({"type": "grid-notifications-close", "index": ALL}, "n_clicks"),
         prevent_initial_call=True,
     )
-    def dismiss_grid_notification(n_clicks):
-        if not n_clicks:
-            return no_update
-        return []
 
     @app.callback(
         [

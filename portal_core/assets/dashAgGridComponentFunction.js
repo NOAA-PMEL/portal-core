@@ -189,9 +189,25 @@ dagcomponentfuncs.EditDropdownButton = function (props) {
     function handleDownloadNetcdf() {
         if (!hasGenerated || !netcdfExportEnabled) return;
         setOpen(false);
-        window.dash_clientside.set_props('portal-download-nc-store', {
-            data: { db_id: props.node.id, ts: Date.now() },
-        });
+        let prefix = window.location.pathname || '/';
+        const cfgEl = document.getElementById('_dash-config');
+        if (cfgEl && cfgEl.textContent) {
+            try {
+                const parsed = JSON.parse(cfgEl.textContent);
+                if (parsed && parsed.requests_pathname_prefix) {
+                    prefix = parsed.requests_pathname_prefix;
+                }
+            } catch (e) {}
+        }
+        if (!prefix.endsWith('/')) prefix += '/';
+        const url = prefix + 'edited-netcdf/' + encodeURIComponent(props.node.id) + '?ts=' + Date.now();
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', '');
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
     }
 
     const menuItems = [

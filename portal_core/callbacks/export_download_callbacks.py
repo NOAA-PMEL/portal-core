@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import time
+import flask
 
 from dash import Input, Output, State, dcc, no_update
 from dash.exceptions import PreventUpdate
@@ -176,3 +177,35 @@ def register_export_download_callbacks(app) -> None:
             raise PreventUpdate
 
         return dcc.send_file(str(nc_path), filename=nc_path.name)
+
+    routes_prefix = app.config.routes_pathname_prefix or "/"
+    if not routes_prefix.endswith("/"):
+        routes_prefix += "/"
+
+    if "portal_download_edited_netcdf" not in app.server.view_functions:
+        @app.server.route(
+            f"{routes_prefix}edited-netcdf/<submission_id>",
+            endpoint="portal_download_edited_netcdf",
+        )
+        def serve_edited_netcdf(submission_id: str):
+            try:
+                with Session(postgres_engine) as session:
+                    user = get_or_create_current_user(session)
+                    require_submission_access(
+                        session, submission_id, user, require_editable=False
+                    )
+                    nc_path = _resolve_latest_generated_nc(session, submission_id)
+            except (AuthenticationError, SubmissionAccessError):
+                flask.abort(403)
+
+            if nc_path is None:
+                flask.abort(404)
+
+            resp = flask.send_file(
+                nc_path,
+                as_attachment=True,
+                download_name=nc_path.name,
+                max_age=0,
+            )
+            resp.headers["Cache-Control"] = "no-store"
+            return resp

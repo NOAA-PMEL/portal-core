@@ -534,12 +534,12 @@ def register_netcdf_save_callbacks(app, portal) -> None:
         Output("modal-filename-badge", "style"),
         Output("modal-filename-badge", "title"),
         Input("metadata-load-signal-store", "data"),
-        Input("edited-parsed-data-store", "data"),
         Input("metadata-problems-store", "data"),
+        State("edited-parsed-data-store", "data"),
         State("current-submission", "data"),
         prevent_initial_call=True,
     )
-    def update_modal_filename_badge(load_signal, edited_data, problems, submission_id):
+    def update_modal_filename_badge(load_signal, problems, edited_data, submission_id):
         filename = None
         for store in (edited_data, load_signal):
             if (

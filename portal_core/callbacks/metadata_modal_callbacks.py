@@ -3,33 +3,41 @@ from dash.exceptions import PreventUpdate
     
 def register_metadata_modal_callbacks(app):
 
-    # callback to toggle metadata modal
-    @app.callback(
+    # callback to toggle metadata modal (clientside so it opens in the same frame loading overlay hides)
+    app.clientside_callback(
+        """
+        function(openClicks, closeClicks, cancelClicks, metadataReady) {
+            const noUpd = window.dash_clientside.no_update;
+            const ctx = window.dash_clientside.callback_context;
+            if (!ctx || !ctx.triggered || !ctx.triggered.length) {
+                return [noUpd, noUpd];
+            }
+            const trig = ctx.triggered[0].prop_id.split('.')[0];
+            if (trig === 'metadata-ready-store' && (metadataReady === null || metadataReady === undefined)) {
+                return [noUpd, noUpd];
+            }
+            if (trig === 'btn-open-metadata-modal' || trig === 'metadata-ready-store') {
+                return [{
+                    display: 'flex',
+                    position: 'fixed',
+                    top: 0, left: 0, right: 0, bottom: 0,
+                    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+                    zIndex: 1000,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                }, []];
+            }
+            return [{display: 'none'}, []];
+        }
+        """,
         Output('metadata-modal-overlay', 'style'),
         Output('metadata-save-status', 'children', allow_duplicate=True),
-        [
-            Input('btn-open-metadata-modal', 'n_clicks'),
-            Input('btn-close-metadata-modal', 'n_clicks'),
-            Input('btn-cancel-metadata-modal', 'n_clicks'),
-            Input('metadata-ready-store', 'data'),
-        ],
-        prevent_initial_call=True
+        Input('btn-open-metadata-modal', 'n_clicks'),
+        Input('btn-close-metadata-modal', 'n_clicks'),
+        Input('btn-cancel-metadata-modal', 'n_clicks'),
+        Input('metadata-ready-store', 'data'),
+        prevent_initial_call=True,
     )
-    def toggle_metadata_modal(open_clicks, close_clicks, cancel_clicks, metadata_ready):
-        if ctx.triggered_id == 'metadata-ready-store' and metadata_ready is None:
-            raise PreventUpdate
-        if ctx.triggered_id in ('btn-open-metadata-modal', 'metadata-ready-store'):
-            visible = {
-                'display': 'flex',
-                'position': 'fixed',
-                'top': 0, 'left': 0, 'right': 0, 'bottom': 0,
-                'backgroundColor': 'rgba(0, 0, 0, 0.65)',
-                'zIndex': 1000,
-                'justifyContent': 'center',
-                'alignItems': 'center'
-            }
-            return visible, []
-        return {'display': 'none'}, []
 
    
     # Switch tabs on metadata modal
@@ -103,6 +111,7 @@ def register_metadata_modal_callbacks(app):
                         alignItems: 'center',
                     };
                 }
+                return hidden;
             }
             return window.dash_clientside.no_update;
         }
