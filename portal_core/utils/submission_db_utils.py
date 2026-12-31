@@ -416,6 +416,8 @@ def get_oads_metadata_id(session, submission_id: str) -> Optional[int]:
 def _persist_and_refresh_validation_counts(
     submission_id: str,
     problems: list[dict],
+    *,
+    validated: bool = True,
 ) -> list[dict]:
     """Persist error/warning counts for a submission and return refreshed grid rows."""
     from dash import no_update
@@ -423,8 +425,12 @@ def _persist_and_refresh_validation_counts(
     from portal_core.constants import postgres_engine
     from portal_core.models import Submission
 
-    error_count = sum(1 for p in problems if p.get("severity") == "error")
-    warning_count = sum(1 for p in problems if p.get("severity") == "warning")
+    if validated:
+        error_count: Optional[int] = sum(1 for p in problems if p.get("severity") == "error")
+        warning_count: Optional[int] = sum(1 for p in problems if p.get("severity") == "warning")
+    else:
+        error_count = None
+        warning_count = None
     update_submission_validation_counts(submission_id, error_count, warning_count)
 
     with Session(postgres_engine) as session:

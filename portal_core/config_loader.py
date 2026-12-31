@@ -1,11 +1,13 @@
 """
 Instance-specifc settings, loaded from a portal's config.yaml file.
 """
+import logging
 import os
 from pathlib import Path
 import yaml
 
 DEFAULT_LOGO_FILENAME = "logo-PMEL-lockup-light_noaaPMEL_horizontal_rgb_2024.png"
+log = logging.getLogger(__name__)
 
 class Config:
     def __init__(self, path):
@@ -108,6 +110,45 @@ class Config:
             for item in raw_extra_downloads
             if isinstance(item, dict) and item.get("key") and item.get("label")
         ]
+
+        # Declarative validation framework list (e.g. none, cf, future acdd / app-specific)
+        self.VALIDATION_FRAMEWORKS = self._parse_validation_frameworks(data.get("validation"))
+
+    @staticmethod
+    def _parse_validation_frameworks(raw_validation) -> tuple[str, ...] | None:
+        if raw_validation is None:
+            return None
+        if not isinstance(raw_validation, dict):
+            log.warning(
+                "Invalid 'validation' config section (expected mapping, got %s); defaulting to none.",
+                type(raw_validation).__name__,
+            )
+            return ()
+        if "frameworks" not in raw_validation:
+            return None
+
+        raw_frameworks = raw_validation.get("frameworks")
+        if raw_frameworks is None or raw_frameworks is False:
+            return ()
+
+        items = [raw_frameworks] if isinstance(raw_frameworks, str) else raw_frameworks
+        if not isinstance(items, (list, tuple)):
+            log.warning(
+                "Invalid 'validation.frameworks' value (expected string or list, got %s); defaulting to none.",
+                type(raw_frameworks).__name__,
+            )
+            return ()
+
+        out: list[str] = []
+        for entry in items:
+            if entry is None or entry is False:
+                continue
+            name = str(entry).strip().lower()
+            if name in ("", "none", "off", "false"):
+                continue
+            if name not in out:
+                out.append(name)
+        return tuple(out)
 
     def get_archive_config(self, archive_key: str) -> dict:
         return dict(self.ARCHIVE_CONFIGS.get(str(archive_key or "").strip().lower(), {}))

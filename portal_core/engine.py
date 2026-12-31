@@ -57,7 +57,7 @@ from __future__ import annotations
 import importlib
 from pathlib import Path
 import pkgutil
-from typing import Any
+from typing import Any, Callable
 
 from dash import dcc, html
 from sqlalchemy.orm import Session
@@ -84,6 +84,9 @@ from portal_core.utils.netcdf_parser import (
     save_netcdf_metadata,
 )
 from portal_core.utils.submission_db_utils import _persist_and_refresh_validation_counts
+from portal_core.utils.cf_validation import dedup_problems, validate_cf_metadata
+
+_WARNED_UNKNOWN_FRAMEWORKS: set[str] = set()
 
 class PortalEngine:
     """
@@ -562,6 +565,36 @@ class NetcdfPortalEngine(PortalEngine):
     def app_stores(self) -> list[Any]:
         return self.netcdf_app_stores()
 
+    # Default validation frameworks when config.yaml omits `validation.frameworks`.
+    default_validation_frameworks: tuple[str, ...] = ()
+
+    def validation_frameworks_registry(self) -> dict[str, Callable[..., list[dict[str, Any]]]]:
+        """
+        Map lowercase framework names to validator callables.
+        Subclasses may extend this dict to register domain frameworks (e.g., 'oceansites')
+        without portal_core importing portal code.
+        """
+        return {
+            "cf": validate_cf_metadata,
+        }
+
+    def get_validation_frameworks(self) -> tuple[str, ...]:
+        """Resolve active validation frameworks from config.yaml (falling back to default: none)."""
+        try:
+            configured = get_config().VALIDATION_FRAMEWORKS
+        except RuntimeError:
+            configured = None
+        if configured is None:
+            return tuple(self.default_validation_frameworks)
+        return tuple(configured)
+
+    def is_validation_enabled(self) -> bool:
+        """Return True when this engine overrides validate_metadata() or enables a known framework."""
+        if type(self).validate_metadata is not NetcdfPortalEngine.validate_metadata:
+            return True
+        registry = self.validation_frameworks_registry()
+        return any(name in registry for name in self.get_validation_frameworks())
+
     def validate_metadata(
         self,
         current: dict[str, Any],
@@ -570,8 +603,37 @@ class NetcdfPortalEngine(PortalEngine):
         global_extra_keys: list[str] | None = None,
         filename: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Validate NetCDF metadata dict and return a list of Problem dicts."""
-        return []
+        """Run all configured, known validation frameworks and warn/skip unknown ones."""
+        frameworks = self.get_validation_frameworks()
+        if not frameworks:
+            return []
+
+        registry = self.validation_frameworks_registry()
+        problems: list[dict[str, Any]] = []
+
+        for name in frameworks:
+            validator = registry.get(name)
+            if validator is None:
+                if name not in _WARNED_UNKNOWN_FRAMEWORKS:
+                    _WARNED_UNKNOWN_FRAMEWORKS.add(name)
+                    available = ", ".join(sorted(registry)) or "none"
+                    log.warning(
+                        "Unknown or unsupported validation framework '%s'; skipping it. Available: %s",
+                        name,
+                        available,
+                    )
+                continue
+
+            problems.extend(
+                validator(
+                    current,
+                    original,
+                    global_extra_keys=global_extra_keys,
+                    filename=filename,
+                )
+            )
+
+        return dedup_problems(problems)
 
     def enqueue_post_save_export(self, submission_id: str) -> None:
         """Enqueue metadata-only patched NetCDF generation after upload, save, or carryover."""
@@ -728,7 +790,11 @@ class NetcdfPortalEngine(PortalEngine):
         og["_filename"] = filename
 
         problems = self.validate_metadata(merged, og, filename=filename)
-        grid_rows = _persist_and_refresh_validation_counts(submission_id, problems)
+        grid_rows = _persist_and_refresh_validation_counts(
+            submission_id,
+            problems,
+            validated=self.is_validation_enabled(),
+        )
 
         try:
             self.enqueue_post_save_export(str(submission_id))

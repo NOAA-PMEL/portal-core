@@ -159,9 +159,12 @@ def register_global_attrs_callbacks(app, portal) -> None:
         State("current-submission", "data"),
         State("original-parsed-data-store", "data"),
         State("metadata-modal-overlay", "style"),
+        State("edited-parsed-data-store", "data"),
         prevent_initial_call="initial_duplicate",
     )
-    def load_and_render_metadata_from_db(metadata_store, submission_id, original_store, modal_style):
+    def load_and_render_metadata_from_db(
+        metadata_store, submission_id, original_store, modal_style, edited_store
+    ):
         log.debug(
             "[load_and_render_metadata_from_db]: triggered=%s, sub=%s, meta_sub=%s",
             ctx.triggered_id,
@@ -176,6 +179,32 @@ def register_global_attrs_callbacks(app, portal) -> None:
             and metadata_store.get("_submission_id") != submission_id
         ):
             raise PreventUpdate
+
+        # Lightweight signal payloads omit global_attributes/variables to avoid duplicating stores;
+        # hydrate from edited-parsed-data-store while staying compatible with full-dict signals.
+        if (
+            isinstance(metadata_store, dict)
+            and not metadata_store.get("global_attributes")
+            and not metadata_store.get("variables")
+            and isinstance(edited_store, dict)
+            and (edited_store.get("global_attributes") or edited_store.get("variables"))
+            and (
+                not metadata_store.get("_submission_id")
+                or edited_store.get("_submission_id") == metadata_store.get("_submission_id")
+            )
+        ):
+            signal_sub_id = metadata_store.get("_submission_id")
+            signal_filename = metadata_store.get("_filename")
+            signal_open = bool(metadata_store.get("_open_modal"))
+            signal_orig = metadata_store.get("_original_dict")
+            metadata_store = {
+                **edited_store,
+                "_submission_id": signal_sub_id or edited_store.get("_submission_id"),
+                "_filename": signal_filename or edited_store.get("_filename"),
+                "_open_modal": signal_open,
+            }
+            if signal_orig is not None:
+                metadata_store["_original_dict"] = signal_orig
 
         original_store = (
             metadata_store.get("_original_dict")

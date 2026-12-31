@@ -50,6 +50,15 @@ contact:
 # Ocean sites
 allow_multiple_data_files_to_submit: False # should be True/False
 
+#show_validation_counts: true
+#validation:
+#  frameworks:
+#    - cf
+
+show_validation_counts: false
+validation:
+  frameworks: none
+
 # # ====================================================================================
 # SUBMISSION ARCHIVES
 # ====================================================================================

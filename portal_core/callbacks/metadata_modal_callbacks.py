@@ -70,3 +70,46 @@ def register_metadata_modal_callbacks(app):
         ]
 
         return panel_styles, sidebar_styles
+
+    # Show loading overlay immediately on Edit -> Metadata click (zero server round-trip)
+    app.clientside_callback(
+        """
+        function(editRow, closeClicks, metadataReady) {
+            const hidden = {display: 'none'};
+            const ctx = window.dash_clientside.callback_context;
+            if (!ctx || !ctx.triggered || !ctx.triggered.length) {
+                return window.dash_clientside.no_update;
+            }
+            const triggeredProps = ctx.triggered.map(function(t) { return t.prop_id; });
+            if (triggeredProps.indexOf('btn-close-metadata-loading.n_clicks') !== -1) {
+                return hidden;
+            }
+            if (
+                triggeredProps.indexOf('metadata-ready-store.data') !== -1
+                && metadataReady !== null
+                && metadataReady !== undefined
+            ) {
+                return hidden;
+            }
+            if (triggeredProps.indexOf('edit-click-store.data') !== -1) {
+                if (editRow && editRow.db_id && editRow.target === 'metadata') {
+                    return {
+                        display: 'flex',
+                        position: 'fixed',
+                        top: 0, left: 0, right: 0, bottom: 0,
+                        backgroundColor: 'rgba(0, 0, 0, 0.65)',
+                        zIndex: 1001,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                    };
+                }
+            }
+            return window.dash_clientside.no_update;
+        }
+        """,
+        Output('metadata-loading-overlay', 'style'),
+        Input('edit-click-store', 'data'),
+        Input('btn-close-metadata-loading', 'n_clicks'),
+        Input('metadata-ready-store', 'data'),
+        prevent_initial_call=True,
+    )

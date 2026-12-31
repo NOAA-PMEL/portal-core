@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any, Optional, Sequence
 import json
@@ -474,6 +474,10 @@ def _get_cf_standard_names(fallback_dir: Optional[str] = None) -> dict:
 
     if isinstance(_CF_CACHE, tuple) and _CF_CACHE[0] == mtime_ns:
         return _CF_CACHE[1]
+
+    if not json_path.is_file() and not xml_path.is_file():
+        _CF_CACHE = (mtime_ns, {})
+        return {}
 
     try:
         if json_path.is_file():
@@ -1252,3 +1256,290 @@ def _get_ancillary_list(var: dict) -> list[str]:
     if isinstance(raw, list):
         return [str(x).strip() for x in raw if str(x).strip()]
     return str(raw).strip().split()
+
+# --------------------------------------------------------------
+# Framework-level entry point & dict deduplication
+# --------------------------------------------------------------
+def dedup_problems(problems: list[Problem | dict[str, Any]]) -> list[dict[str, Any]]:
+    """Serialize Problem items to fresh dicts and deduplicate by identity key (ERROR wins)."""
+    by_key: dict[tuple[Any, Any, Any, Any], dict[str, Any]] = {}
+    for item in problems or []:
+        p = asdict(item) if isinstance(item, Problem) else dict(item)
+        key = (p.get("scope"), p.get("var_name"), p.get("field"), p.get("field_part"))
+        existing = by_key.get(key)
+        if existing is None or (existing.get("severity") != ERROR and p.get("severity") == ERROR):
+            by_key[key] = p
+    return list(by_key.values())
+
+
+def _get_var_attr(var: dict[str, Any], key: str) -> Any:
+    val = var.get(key)
+    if val not in (None, ""):
+        return val
+    extra = var.get("extra_attrs")
+    if isinstance(extra, dict):
+        ev = extra.get(key)
+        if ev not in (None, ""):
+            return ev
+    attrs = var.get("attributes")
+    if isinstance(attrs, dict):
+        av = attrs.get(key)
+        if av not in (None, ""):
+            return av
+    return None
+
+
+def _parse_finite_float(val: Any) -> tuple[Optional[float], bool]:
+    try:
+        num = float(str(val).strip())
+    except (TypeError, ValueError):
+        return None, False
+    if not math.isfinite(num):
+        return None, False
+    return num, True
+
+
+def validate_cf_metadata(
+    current: dict[str, Any],
+    original: dict[str, Any] | None = None,
+    *,
+    global_extra_keys: list[str] | None = None,
+    filename: str | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Domain-agnostic CF Conventions validator for NetcdfPortalEngine.
+    Returns deduplicated, JSON-serializable Problem dicts.
+    """
+    if not isinstance(current, dict):
+        return []
+
+    problems: list[Problem] = []
+    global_attrs = current.get("global_attributes") or {}
+    extra_global = global_attrs.get("extra_global_attrs") or {}
+    variables = current.get("variables") or []
+    original_variables = (
+        original.get("variables") if isinstance(original, dict) else None
+    )
+
+    if global_extra_keys:
+        problems.extend(_duplicate_extra_key_problems(global_extra_keys, scope=GLOBAL))
+
+    # CF §2.6.1 Conventions global attribute check (matches extra_global_attrs rows)
+    conventions = extra_global.get("Conventions")
+    if conventions is None or not str(conventions).strip():
+        problems.append(Problem(
+            scope=GLOBAL,
+            field="Conventions",
+            field_part="value",
+            severity=WARNING,
+            kind="missing",
+            message="Missing recommended CF global attribute 'Conventions' (e.g., 'CF-1.8').",
+        ))
+    elif "cf" not in str(conventions).lower():
+        problems.append(Problem(
+            scope=GLOBAL,
+            field="Conventions",
+            field_part="value",
+            severity=WARNING,
+            message=f"'Conventions' ({conventions}) does not reference CF.",
+            invalid_value=str(conventions),
+        ))
+
+    # Universal ISO-8601 UTC timestamp checks
+    parsed_times: dict[str, datetime] = {}
+    for field_name in ("date_created", "time_coverage_start", "time_coverage_end"):
+        raw_val = global_attrs.get(field_name)
+        if raw_val is None or str(raw_val).strip() == "":
+            continue
+        dt = _parse_iso8601_utc(raw_val)
+        if dt is None:
+            problems.append(Problem(
+                scope=GLOBAL,
+                field=field_name,
+                severity=WARNING,
+                message=f"'{field_name}' should use ISO-8601 UTC format (YYYY-MM-DDThh:mm:ssZ).",
+                invalid_value=str(raw_val),
+            ))
+        else:
+            parsed_times[field_name] = dt
+
+    if (
+        "time_coverage_start" in parsed_times
+        and "time_coverage_end" in parsed_times
+        and parsed_times["time_coverage_start"] > parsed_times["time_coverage_end"]
+    ):
+        problems.append(Problem(
+            scope=GLOBAL,
+            field="time_coverage_start",
+            also_fields=("time_coverage_end",),
+            severity=ERROR,
+            message="'time_coverage_start' must be less than or equal to 'time_coverage_end'.",
+        ))
+
+    # Universal spatial bounds numeric & ordering checks (equal min==max allowed for moorings)
+    numeric_globals: dict[str, float] = {}
+    for field_name in (
+        "geospatial_lat_min",
+        "geospatial_lat_max",
+        "geospatial_lon_min",
+        "geospatial_lon_max",
+        "geospatial_vertical_min",
+        "geospatial_vertical_max",
+    ):
+        raw_val = global_attrs.get(field_name)
+        if raw_val is None or str(raw_val).strip() == "":
+            continue
+        num, ok = _parse_finite_float(raw_val)
+        if not ok or num is None:
+            problems.append(Problem(
+                scope=GLOBAL,
+                field=field_name,
+                severity=ERROR,
+                message=f"'{field_name}' must be a valid finite number.",
+                invalid_value=str(raw_val),
+            ))
+            continue
+        numeric_globals[field_name] = num
+        if field_name.startswith("geospatial_lat_") and not (-90.0 <= num <= 90.0):
+            problems.append(Problem(
+                scope=GLOBAL,
+                field=field_name,
+                severity=ERROR,
+                message=f"'{field_name}' ({raw_val}) must be between -90 and 90 degrees.",
+                invalid_value=str(raw_val),
+            ))
+        elif field_name.startswith("geospatial_lon_") and not (-180.0 <= num <= 360.0):
+            problems.append(Problem(
+                scope=GLOBAL,
+                field=field_name,
+                severity=ERROR,
+                message=f"'{field_name}' ({raw_val}) must be between -180 and 360 degrees.",
+                invalid_value=str(raw_val),
+            ))
+
+    for min_field, max_field in (
+        ("geospatial_lat_min", "geospatial_lat_max"),
+        ("geospatial_vertical_min", "geospatial_vertical_max"),
+    ):
+        if (
+            min_field in numeric_globals
+            and max_field in numeric_globals
+            and numeric_globals[min_field] > numeric_globals[max_field]
+        ):
+            problems.append(Problem(
+                scope=GLOBAL,
+                field=min_field,
+                also_fields=(max_field,),
+                severity=ERROR,
+                message=f"'{min_field}' must be less than or equal to '{max_field}'.",
+            ))
+
+    # Cross-variable CF checks
+    problems.extend(_dimension_order_problems(variables))
+    problems.extend(_fill_value_data_mismatch_problems(variables, original_variables))
+    problems.extend(_flag_data_values_problems(variables))
+    problems.extend(_cell_methods_problems(variables))
+    problems.extend(_ancillary_reference_problems(variables))
+
+    # Optional vocabulary table (only enforced if a CF standard name file is available)
+    cf_table = _get_cf_standard_names()
+
+    for var in variables:
+        if not isinstance(var, dict):
+            continue
+        var_name = var.get("name") or "(unnamed)"
+
+        problems.extend(_numeric_attr_problems(var))
+        problems.extend(_temperature_units_metadata_problems(var_name, var))
+
+        # CF §4 axis attribute check
+        raw_axis = _get_var_attr(var, "axis")
+        if raw_axis is not None:
+            axis_val = str(raw_axis).strip()
+            if axis_val not in _AXIS_ORDER:
+                problems.append(Problem(
+                    scope=VARIABLE,
+                    var_name=var_name,
+                    field="axis",
+                    severity=ERROR,
+                    message=f"CF 'axis' ({axis_val}) must be one of: T, Z, Y, X.",
+                    invalid_value=axis_val,
+                    valid_options=["T", "Z", "Y", "X"],
+                ))
+
+        # CF §3.5 flag_values / flag_meanings pairing
+        raw_flag_values = _get_var_attr(var, "flag_values")
+        raw_flag_meanings = _get_var_attr(var, "flag_meanings")
+        if raw_flag_values is not None:
+            declared_flags = _parse_flag_values(raw_flag_values)
+            if raw_flag_meanings is None:
+                problems.append(Problem(
+                    scope=VARIABLE,
+                    var_name=var_name,
+                    field="flag_meanings",
+                    severity=WARNING,
+                    kind="missing",
+                    message="'flag_values' is defined without corresponding 'flag_meanings'.",
+                ))
+            elif declared_flags:
+                meanings_list = (
+                    [str(m).strip() for m in raw_flag_meanings if str(m).strip()]
+                    if isinstance(raw_flag_meanings, (list, tuple))
+                    else str(raw_flag_meanings).strip().split()
+                )
+                if len(meanings_list) != len(declared_flags):
+                    problems.append(Problem(
+                        scope=VARIABLE,
+                        var_name=var_name,
+                        field="flag_meanings",
+                        also_fields=("flag_values",),
+                        severity=ERROR,
+                        message=(
+                            f"'flag_meanings' has {len(meanings_list)} item(s), "
+                            f"but 'flag_values' declares {len(declared_flags)}."
+                        ),
+                    ))
+
+        # CF §3.3 standard_name + optional UDUNITS convertibility check
+        raw_std = _get_var_attr(var, "standard_name")
+        if raw_std is not None and cf_table:
+            std_name = str(raw_std).strip()
+            if std_name not in cf_table:
+                problems.append(Problem(
+                    scope=VARIABLE,
+                    var_name=var_name,
+                    field="standard_name",
+                    severity=ERROR,
+                    message=f"'{std_name}' is not in the CF Standard Name Table.",
+                    invalid_value=std_name,
+                    link_text=CF_STANDARD_NAMES_LINK_TEXT,
+                    link_url=CF_STANDARD_NAMES_LINK_URL,
+                ))
+            else:
+                raw_units = _get_var_attr(var, "units")
+                canonical_units = cf_table[std_name]
+                if raw_units is not None and canonical_units and Unit is not None:
+                    try:
+                        if not Unit(str(raw_units).strip()).is_convertible(Unit(str(canonical_units))):
+                            problems.append(Problem(
+                                scope=VARIABLE,
+                                var_name=var_name,
+                                field="units",
+                                severity=ERROR,
+                                message=(
+                                    f"Units '{raw_units}' are not convertible to canonical "
+                                    f"CF units '{canonical_units}' for '{std_name}'."
+                                ),
+                                invalid_value=str(raw_units),
+                            ))
+                    except ValueError:
+                        problems.append(Problem(
+                            scope=VARIABLE,
+                            var_name=var_name,
+                            field="units",
+                            severity=ERROR,
+                            message=f"'{raw_units}' is not a valid UDUNITS string.",
+                            invalid_value=str(raw_units),
+                        ))
+
+    return dedup_problems(problems)

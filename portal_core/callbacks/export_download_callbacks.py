@@ -5,7 +5,7 @@ import time
 
 from dash import Input, Output, State, dcc, no_update
 from dash.exceptions import PreventUpdate
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from portal_core.constants import UPLOAD_DIRECTORY, postgres_engine
@@ -22,14 +22,22 @@ from portal_core.utils.auth_utils import (
 _EXPORT_POLL_TIMEOUT_SECONDS = 45.0
 
 
-def _latest_generated_file_id(session: Session, submission_id: str | int) -> int:
-    latest_id = session.execute(
-        select(func.max(File.id)).where(
+def _latest_generated_file_state(
+    session: Session, submission_id: str | int
+) -> tuple[int, str | None]:
+    row = session.execute(
+        select(File.id, File.modified)
+        .where(
             File.submission_id == str(submission_id),
             File.category == FileCategory.GENERATED.value,
         )
-    ).scalar_one_or_none()
-    return int(latest_id or 0)
+        .order_by(File.id.desc())
+        .limit(1)
+    ).first()
+    if row is None:
+        return 0, None
+    file_id, modified = row
+    return int(file_id or 0), modified.isoformat() if modified is not None else None
 
 
 def _resolve_latest_generated_nc(
@@ -84,12 +92,13 @@ def register_export_download_callbacks(app) -> None:
             raise PreventUpdate
 
         with Session(postgres_engine) as session:
-            baseline_id = _latest_generated_file_id(session, submission_id)
+            baseline_id, baseline_mod = _latest_generated_file_state(session, submission_id)
 
         return (
             {
                 "submission_id": str(submission_id),
                 "baseline_file_id": baseline_id,
+                "baseline_modified": baseline_mod,
                 "started_at": time.monotonic(),
             },
             False,
@@ -110,15 +119,26 @@ def register_export_download_callbacks(app) -> None:
 
         submission_id = str(pending["submission_id"])
         baseline_id = int(pending.get("baseline_file_id") or 0)
+        baseline_mod = pending.get("baseline_modified")
         elapsed = time.monotonic() - float(pending.get("started_at") or 0)
 
         if elapsed > _EXPORT_POLL_TIMEOUT_SECONDS:
             return no_update, True, None
 
         with Session(postgres_engine) as session:
-            latest_id = _latest_generated_file_id(session, submission_id)
-            if latest_id <= baseline_id:
+            latest_id, latest_mod = _latest_generated_file_state(session, submission_id)
+            is_new_row = latest_id > baseline_id
+            is_updated_row = (
+                latest_id > 0
+                and latest_id == baseline_id
+                and latest_mod is not None
+                and latest_mod != baseline_mod
+            )
+            if not (is_new_row or is_updated_row):
                 raise PreventUpdate
+
+            if not is_new_row:
+                return no_update, True, None
 
             sub = session.get(Submission, submission_id)
             if sub is None:

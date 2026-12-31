@@ -487,15 +487,24 @@ def register_netcdf_save_callbacks(app, portal) -> None:
         original_store_payload["_submission_id"] = state_current_submission
         original_store_payload["_filename"] = filename
 
-        load_signal = {**metadata_dict, "_original_dict": original_store_payload}
+        load_signal = {
+            "_open_modal": False,
+            "_submission_id": state_current_submission,
+            "_filename": filename,
+            "_load_ts": time.time(),
+        }
 
         problems = portal.validate_metadata(
             metadata_dict,
             original_store_payload,
             filename=filename,
         )
-        grid_rows = _persist_and_refresh_validation_counts(state_current_submission, problems)
-
+        grid_rows = _persist_and_refresh_validation_counts(
+            state_current_submission,
+            problems,
+            validated=portal.is_validation_enabled(),
+        )
+        
         try:
             portal.enqueue_post_save_export(str(state_current_submission))
         except Exception:
@@ -605,9 +614,9 @@ def register_netcdf_save_callbacks(app, portal) -> None:
                 original_dict["_filename"] = filename
 
         load_signal = {
-            **metadata_dict,
             "_open_modal": should_open,
-            "_original_dict": original_dict,
+            "_submission_id": state_current_submission,
+            "_filename": filename,
             "_load_ts": time.time(),
         }
         return metadata_dict, original_dict, load_signal, "", ""
@@ -659,6 +668,10 @@ def register_netcdf_save_callbacks(app, portal) -> None:
         State({"type": "nc-var-extra-store", "index": ALL}, "data"),
         State("original-parsed-data-store", "data"),
         prevent_initial_call=True,
+        running=[
+            (Output("btn-save-metadata", "disabled"), True, False),
+            (Output("btn-save-close-metadata", "disabled"), True, False),
+        ],
     )
     def save_metadata(
         n_clicks,
@@ -797,7 +810,11 @@ def register_netcdf_save_callbacks(app, portal) -> None:
             global_extra_keys=global_extra_keys,
             filename=filename,
         )
-        grid_rows = _persist_and_refresh_validation_counts(submission_id, problems)
+        grid_rows = _persist_and_refresh_validation_counts(
+            submission_id,
+            problems,
+            validated=portal.is_validation_enabled(),
+        )
 
         next_edited_data = {
             **(edited_parsed_data or {}),
@@ -875,7 +892,7 @@ def register_netcdf_save_callbacks(app, portal) -> None:
             if errors:
                 msg = (
                     f"Saved as draft. {len(errors)} thing{'s' if len(errors) != 1 else ''} "
-                    f"still need fixing before this can be submitted."
+                    f"still {'needs' if len(errors) == 1 else 'need'} fixing before this can be submitted."
                 )
                 modal_banner = _dismissible_banner(
                     msg, "btn-dismiss-modal-save-status", is_warning=True
@@ -907,7 +924,7 @@ def register_netcdf_save_callbacks(app, portal) -> None:
         if errors:
             top_banner = build_banner(
                 f"Saved as draft. {len(errors)} thing{'s' if len(errors) != 1 else ''} "
-                f"still need fixing before this can be submitted.",
+                f"still {'needs' if len(errors) == 1 else 'need'} fixing before this can be submitted.",
                 tone="warn",
             )
         else:
@@ -922,8 +939,8 @@ def register_netcdf_save_callbacks(app, portal) -> None:
             [],
             validation_mode,
             grid_rows,
-            next_edited_data,
-            next_diff,
+            no_update,
+            no_update,
         )
 
     @app.callback(
@@ -1109,50 +1126,7 @@ def register_netcdf_save_callbacks(app, portal) -> None:
         return next_edited_data, next_diff, next_problems
 
     @app.callback(
-        Output("metadata-diff-store", "data"),
-        Input("original-parsed-data-store", "data"),
-        State("edited-parsed-data-store", "data"),
-        prevent_initial_call=True,
-    )
-    def compute_metadata_diff(original, current):
-        if not original or not current:
-            return None
-        if original.get("_submission_id") != current.get("_submission_id"):
-            raise PreventUpdate
-        return portal.build_diff(original, current)
-
-    @app.callback(
-        Output("metadata-problems-store", "data"),
-        Input("original-parsed-data-store", "data"),
-        State("edited-parsed-data-store", "data"),
-        prevent_initial_call=True,
-    )
-    def compute_metadata_problems(original, current):
-        if not current:
-            return []
-        sub_id = current.get("_submission_id")
-        if (
-            original
-            and original.get("_submission_id")
-            and sub_id
-            and original.get("_submission_id") != sub_id
-        ):
-            raise PreventUpdate
-
-        problems = portal.validate_metadata(
-            current,
-            original,
-            global_extra_keys=current.get("_global_extra_keys"),
-            filename=current.get("_filename"),
-        )
-        for p in problems:
-            p["_submission_id"] = sub_id
-        return problems
-
-    @app.callback(
         Output("metadata-validation-mode", "data"),
-        Input("btn-save-metadata", "n_clicks"),
-        Input("btn-save-close-metadata", "n_clicks"),
         Input("metadata-load-signal-store", "data"),
         Input("newly-uploaded-data-file", "data"),
         State("current-submission", "data"),
@@ -1160,7 +1134,7 @@ def register_netcdf_save_callbacks(app, portal) -> None:
         prevent_initial_call=True,
     )
     def set_validation_mode(
-        save_clicks, save_close_clicks, load_signal, newly_uploaded, submission_id, current_mode
+        load_signal, newly_uploaded, submission_id, current_mode
     ):
         current_mode = current_mode or {}
         trigger = ctx.triggered_id

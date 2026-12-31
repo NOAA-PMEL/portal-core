@@ -20,6 +20,72 @@ def create_wizard_layout(portal):
 
         # Create the metadata modal - placed outside the wizard panel so it can sit above it (zIndex: 1000)
         create_metadata_modal(portal),
+
+        # Instant clientside loading overlay shown while metadata opens (leaves metadata-modal-overlay hidden until ready)
+        html.Div(
+            id='metadata-loading-overlay',
+            style={'display': 'none'},
+            children=[
+                html.Div(
+                    style={
+                        'backgroundColor': '#1e1e1e',
+                        'border': '1px solid #444',
+                        'borderRadius': '8px',
+                        'padding': '32px 44px',
+                        'minWidth': '320px',
+                        'textAlign': 'center',
+                        'position': 'relative',
+                        'boxShadow': '0 10px 40px rgba(0, 0, 0, 0.55)',
+                    },
+                    children=[
+                        html.Button(
+                            '×',
+                            id='btn-close-metadata-loading',
+                            title='Dismiss',
+                            style={
+                                'position': 'absolute',
+                                'top': '8px',
+                                'right': '12px',
+                                'background': 'transparent',
+                                'border': 'none',
+                                'color': '#888',
+                                'fontSize': '22px',
+                                'lineHeight': '1',
+                                'cursor': 'pointer',
+                                'padding': '2px 4px',
+                            },
+                        ),
+                        html.Div(
+                            style={
+                                'width': '34px',
+                                'height': '34px',
+                                'border': '3px solid #333',
+                                'borderTop': '3px solid #4f8ef7',
+                                'borderRadius': '50%',
+                                'animation': 'portal-spin 0.8s linear infinite',
+                                'margin': '0 auto 14px auto',
+                            }
+                        ),
+                        html.Div(
+                            'Loading metadata…',
+                            style={
+                                'color': '#e0e0e0',
+                                'fontSize': '15px',
+                                'fontWeight': '600',
+                                'marginBottom': '6px',
+                            },
+                        ),
+                        html.Div(
+                            'Fetching attributes and variables',
+                            style={
+                                'color': '#888',
+                                'fontSize': '12.5px',
+                            },
+                        ),
+                    ],
+                )
+            ],
+        ),
         
         # Overlay
         html.Div(
