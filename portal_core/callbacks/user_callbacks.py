@@ -2,12 +2,19 @@
 Callbacks related to user authentication and session initialization.
 """
 import json
+import flask
 from dash import Input, Output, State, ctx, exceptions, html, no_update
 from flask_login import login_user, logout_user
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from portal_core.auth import (
+    get_public_requests_prefix,
+    is_local_auth_enabled,
+    pop_pending_auth_error,
+    should_use_rp_logout,
+)
 from portal_core.constants import (
     HIDDEN_BLOCK,
     VISIBLE_BLOCK,
@@ -44,7 +51,12 @@ _ERROR_BANNER_VISIBLE = {
 }
 
 
-def _unauthenticated_response(error_message: str = "", *, clear_inputs: bool = False):
+def _unauthenticated_response(
+    error_message: str = "",
+    *,
+    clear_inputs: bool = False,
+    redirect_href=no_update,
+):
     name_val = "" if clear_inputs else no_update
     email_val = "" if clear_inputs else no_update
     pw_val = ""
@@ -60,6 +72,7 @@ def _unauthenticated_response(error_message: str = "", *, clear_inputs: bool = F
         name_val,
         email_val,
         pw_val,
+        redirect_href,
     ]
 
 
@@ -100,6 +113,7 @@ def _build_authenticated_response(user: DashboardUser):
         "",
         "",
         "",
+        no_update,
     ]
 
 
@@ -119,7 +133,7 @@ def register_user_callbacks(app):
         prevent_initial_call=True,
     )
     def toggle_auth_mode(n_clicks, current_mode):
-        if not n_clicks:
+        if not n_clicks or not is_local_auth_enabled():
             raise exceptions.PreventUpdate
         if current_mode == "login":
             return (
@@ -150,6 +164,7 @@ def register_user_callbacks(app):
             Output("auth-display-name-input", "value"),
             Output("auth-email-input", "value"),
             Output("auth-password-input", "value"),
+            Output("portal-auth-redirect", "href"),
         ],
         [
             Input("header", "children"),
@@ -180,10 +195,21 @@ def register_user_callbacks(app):
         triggered = ctx.triggered_id
 
         if triggered == "logout-button" and logout_clicks:
+            if should_use_rp_logout():
+                logout_url = f"{get_public_requests_prefix()}auth/logout"
+                return [no_update] * 11 + [logout_url]
+            if flask.has_request_context():
+                flask.session.pop("_portal_oauth_provider", None)
             logout_user()
             return _unauthenticated_response(clear_inputs=True)
 
         if triggered in {"auth-submit-btn", "auth-email-input", "auth-password-input"}:
+            if not is_local_auth_enabled():
+                return _unauthenticated_response(
+                    "Password sign-in is disabled for this portal. Please use an external sign-in provider.",
+                    clear_inputs=True,
+                )
+
             email = (email_input or "").strip().lower()
             password = password_input or ""
 
@@ -218,16 +244,23 @@ def register_user_callbacks(app):
                         or not check_password_hash(user.password_hash, password)
                     ):
                         return _unauthenticated_response(
-                            "Invalid email or password (or this account uses Google/GitHub sign-in)."
+                            "Invalid email or password (or this account uses external SSO sign-in)."
                         )
 
-                login_user(user, remember=True)
+                if flask.has_request_context():
+                    flask.session.permanent = True
+                    flask.session.pop("_portal_oauth_provider", None)
+                login_user(user, remember=False)
                 return _build_authenticated_response(user)
 
         # Initial page load: check existing Flask-Login session
+        pending_err = pop_pending_auth_error()
         try:
             with Session(postgres_engine) as session:
                 user = get_or_create_current_user(session)
                 return _build_authenticated_response(user)
         except AuthenticationError:
-            return _unauthenticated_response(clear_inputs=True)
+            return _unauthenticated_response(
+                error_message=pending_err,
+                clear_inputs=True,
+            )

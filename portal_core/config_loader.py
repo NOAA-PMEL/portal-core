@@ -79,6 +79,16 @@ class Config:
             data.get("vocabulary_refresh_hours", 168)  # default: weekly (7 days)
         )
 
+        # Local email/password sign-in & self-registration toggle (default: enabled)
+        raw_local_auth = os.environ.get(
+            "ALLOW_LOCAL_AUTH", data.get("allow_local_auth", True)
+        )
+        self.ALLOW_LOCAL_AUTH = str(raw_local_auth).strip().lower() not in {
+            "false",
+            "0",
+            "no",
+        }
+
         # Declarative OAuth/OIDC login providers (secrets & URLs live in env vars)
         raw_auth_providers = data.get("auth_providers") or []
         self.AUTH_PROVIDERS = [
@@ -92,6 +102,11 @@ class Config:
                 "metadata_url_env": item.get("metadata_url_env"),
                 "scope": item.get("scope"),
                 "acr_values": item.get("acr_values"),
+                "pkce": bool(item.get("pkce", False)),
+                "rp_logout": bool(item.get("rp_logout", False)),
+                "require_verified_email": bool(
+                    item.get("require_verified_email", True)
+                ),
                 "authorize_params": dict(item.get("authorize_params") or {}),
             }
             for item in raw_auth_providers

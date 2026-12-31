@@ -1,21 +1,23 @@
-import os
 from dash import dcc, html
-from portal_core.auth import get_configured_oauth_providers
+from portal_core.auth import (
+    get_configured_oauth_providers,
+    get_public_requests_prefix,
+    is_local_auth_enabled,
+)
 from portal_core.config_loader import get_config
 from portal_core.constants import _input_style, _label_style
 
 
 def create_auth_modal():
     """Create the blocking Sign-In / Create Account modal shown when unauthenticated."""
-    routes_prefix = os.getenv("DASH_ROUTES_PATHNAME_PREFIX", "/")
-    if not routes_prefix.endswith("/"):
-        routes_prefix += "/"
+    requests_prefix = get_public_requests_prefix()
+    local_enabled = is_local_auth_enabled()
 
     providers = get_configured_oauth_providers()
     oauth_buttons = [
         html.A(
             p["label"],
-            href=f"auth/login/{p['id']}",
+            href=f"{requests_prefix}auth/login/{p['id']}",
             style={
                 "display": "block",
                 "width": "100%",
@@ -47,7 +49,23 @@ def create_auth_modal():
                 "margin": "14px 0",
             },
         )
-        if oauth_buttons
+        if (oauth_buttons and local_enabled)
+        else None
+    )
+
+    no_providers_notice = (
+        html.Div(
+            "No sign-in providers are currently active. Check server authentication configuration.",
+            style={
+                "color": "#aaa",
+                "fontSize": "12px",
+                "padding": "10px 12px",
+                "border": "1px solid #3a3a3a",
+                "borderRadius": "4px",
+                "marginBottom": "12px",
+            },
+        )
+        if (not local_enabled and not oauth_buttons)
         else None
     )
 
@@ -64,6 +82,7 @@ def create_auth_modal():
         },
         children=[
             dcc.Store(id="auth-mode-store", data="login"),
+            dcc.Location(id="portal-auth-redirect", refresh=True),
             html.Div(
                 style={
                     "width": "400px",
@@ -86,46 +105,7 @@ def create_auth_modal():
                         style={"margin": "0 0 18px 0", "fontSize": "13px", "color": "#aaa"},
                     ),
                     *oauth_buttons,
-                    *([divider] if divider else []),
-                    html.Div(
-                        id="auth-name-wrapper",
-                        style={"display": "none", "marginBottom": "12px"},
-                        children=[
-                            html.Label("Full Name", style=_label_style),
-                            dcc.Input(
-                                id="auth-display-name-input",
-                                type="text",
-                                placeholder="Dr. Jane Doe",
-                                style=_input_style,
-                            ),
-                        ],
-                    ),
-                    html.Div(
-                        style={"marginBottom": "12px"},
-                        children=[
-                            html.Label("Email Address", style=_label_style),
-                            dcc.Input(
-                                id="auth-email-input",
-                                type="email",
-                                placeholder="you@institution.org",
-                                n_submit=0,
-                                style=_input_style,
-                            ),
-                        ],
-                    ),
-                    html.Div(
-                        style={"marginBottom": "16px"},
-                        children=[
-                            html.Label("Password", style=_label_style),
-                            dcc.Input(
-                                id="auth-password-input",
-                                type="password",
-                                placeholder="••••••••",
-                                n_submit=0,
-                                style=_input_style,
-                            ),
-                        ],
-                    ),
+                    *([no_providers_notice] if no_providers_notice else []),
                     html.Div(
                         id="auth-error-banner",
                         style={
@@ -139,38 +119,84 @@ def create_auth_modal():
                             "marginBottom": "12px",
                         },
                     ),
-                    html.Button(
-                        id="auth-submit-btn",
-                        children="Sign In",
-                        n_clicks=0,
-                        style={
-                            "width": "100%",
-                            "padding": "10px",
-                            "backgroundColor": "#2563eb",
-                            "color": "#fff",
-                            "border": "none",
-                            "borderRadius": "4px",
-                            "fontWeight": "600",
-                            "fontSize": "13px",
-                            "cursor": "pointer",
-                        },
-                    ),
+                    *([divider] if divider else []),
                     html.Div(
-                        style={"marginTop": "14px", "textAlign": "center", "fontSize": "12px"},
+                        id="auth-local-form-container",
+                        style={"display": "block" if local_enabled else "none"},
                         children=[
+                            html.Div(
+                                id="auth-name-wrapper",
+                                style={"display": "none", "marginBottom": "12px"},
+                                children=[
+                                    html.Label("Full Name", style=_label_style),
+                                    dcc.Input(
+                                        id="auth-display-name-input",
+                                        type="text",
+                                        placeholder="Dr. Jane Doe",
+                                        style=_input_style,
+                                    ),
+                                ],
+                            ),
+                            html.Div(
+                                style={"marginBottom": "12px"},
+                                children=[
+                                    html.Label("Email Address", style=_label_style),
+                                    dcc.Input(
+                                        id="auth-email-input",
+                                        type="email",
+                                        placeholder="you@institution.org",
+                                        n_submit=0,
+                                        style=_input_style,
+                                    ),
+                                ],
+                            ),
+                            html.Div(
+                                style={"marginBottom": "16px"},
+                                children=[
+                                    html.Label("Password", style=_label_style),
+                                    dcc.Input(
+                                        id="auth-password-input",
+                                        type="password",
+                                        placeholder="••••••••",
+                                        n_submit=0,
+                                        style=_input_style,
+                                    ),
+                                ],
+                            ),
                             html.Button(
-                                id="auth-toggle-mode-btn",
-                                children="Need an account? Create one",
+                                id="auth-submit-btn",
+                                children="Sign In",
                                 n_clicks=0,
                                 style={
-                                    "background": "none",
+                                    "width": "100%",
+                                    "padding": "10px",
+                                    "backgroundColor": "#2563eb",
+                                    "color": "#fff",
                                     "border": "none",
-                                    "color": "#60a5fa",
+                                    "borderRadius": "4px",
+                                    "fontWeight": "600",
+                                    "fontSize": "13px",
                                     "cursor": "pointer",
-                                    "textDecoration": "underline",
-                                    "fontSize": "12px",
                                 },
-                            )
+                            ),
+                            html.Div(
+                                style={"marginTop": "14px", "textAlign": "center", "fontSize": "12px"},
+                                children=[
+                                    html.Button(
+                                        id="auth-toggle-mode-btn",
+                                        children="Need an account? Create one",
+                                        n_clicks=0,
+                                        style={
+                                            "background": "none",
+                                            "border": "none",
+                                            "color": "#60a5fa",
+                                            "cursor": "pointer",
+                                            "textDecoration": "underline",
+                                            "fontSize": "12px",
+                                        },
+                                    )
+                                ],
+                            ),
                         ],
                     ),
                 ],
