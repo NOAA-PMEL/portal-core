@@ -1261,13 +1261,19 @@ def _get_ancillary_list(var: dict) -> list[str]:
 # Framework-level entry point & dict deduplication
 # --------------------------------------------------------------
 def dedup_problems(problems: list[Problem | dict[str, Any]]) -> list[dict[str, Any]]:
-    """Serialize Problem items to fresh dicts and deduplicate by identity key (ERROR wins)."""
-    by_key: dict[tuple[Any, Any, Any, Any], dict[str, Any]] = {}
+    """Serialize Problem items to fresh dicts and deduplicate exact/severity duplicates."""
+    by_key: dict[tuple[Any, ...], dict[str, Any]] = {}
     for item in problems or []:
         p = asdict(item) if isinstance(item, Problem) else dict(item)
-        key = (p.get("scope"), p.get("var_name"), p.get("field"), p.get("field_part"))
-        existing = by_key.get(key)
-        if existing is None or (existing.get("severity") != ERROR and p.get("severity") == ERROR):
+        key = (
+            p.get("scope"),
+            p.get("var_name"),
+            p.get("field"),
+            p.get("field_part"),
+            p.get("severity"),
+            p.get("message"),
+        )
+        if key not in by_key:
             by_key[key] = p
     return list(by_key.values())
 
@@ -1520,7 +1526,14 @@ def validate_cf_metadata(
                 canonical_units = cf_table[std_name]
                 if raw_units is not None and canonical_units and Unit is not None:
                     try:
-                        if not Unit(str(raw_units).strip()).is_convertible(Unit(str(canonical_units))):
+                        parsed_unit = Unit(str(raw_units).strip())
+                        canonical_unit = Unit(str(canonical_units))
+                        is_ref_time = (
+                            std_name == "time"
+                            and str(canonical_units) == "s"
+                            and parsed_unit.is_time_reference()
+                        )
+                        if not is_ref_time and not parsed_unit.is_convertible(canonical_unit):
                             problems.append(Problem(
                                 scope=VARIABLE,
                                 var_name=var_name,
