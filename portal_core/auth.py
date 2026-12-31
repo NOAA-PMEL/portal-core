@@ -227,8 +227,12 @@ def init_auth(server: flask.Flask) -> None:
 
     prefix_slug = re.sub(r"[^a-zA-Z0-9]+", "_", get_public_requests_prefix()).strip("_").lower()
     if prefix_slug:
-        server.config.setdefault("SESSION_COOKIE_NAME", f"portal_session_{prefix_slug[:48]}")
-        server.config.setdefault("REMEMBER_COOKIE_NAME", f"portal_remember_{prefix_slug[:48]}")
+        server.config["SESSION_COOKIE_NAME"] = os.environ.get(
+            "SESSION_COOKIE_NAME", f"portal_session_{prefix_slug[:48]}"
+        )
+        server.config["REMEMBER_COOKIE_NAME"] = os.environ.get(
+            "REMEMBER_COOKIE_NAME", f"portal_remember_{prefix_slug[:48]}"
+        )
 
     raw_secure = os.environ.get("SESSION_COOKIE_SECURE")
     if raw_secure is not None:
@@ -246,14 +250,14 @@ def init_auth(server: flask.Flask) -> None:
         session_hours = 12.0
 
     lifetime = timedelta(hours=max(session_hours, 0.25))
-    server.config.setdefault("PERMANENT_SESSION_LIFETIME", lifetime)
-    server.config.setdefault("REMEMBER_COOKIE_DURATION", lifetime)
-    server.config.setdefault("SESSION_COOKIE_HTTPONLY", True)
-    server.config.setdefault("SESSION_COOKIE_SAMESITE", "Lax")
-    server.config.setdefault("SESSION_COOKIE_SECURE", secure_cookies)
-    server.config.setdefault("REMEMBER_COOKIE_HTTPONLY", True)
-    server.config.setdefault("REMEMBER_COOKIE_SAMESITE", "Lax")
-    server.config.setdefault("REMEMBER_COOKIE_SECURE", secure_cookies)
+    server.config["PERMANENT_SESSION_LIFETIME"] = lifetime
+    server.config["REMEMBER_COOKIE_DURATION"] = lifetime
+    server.config["SESSION_COOKIE_HTTPONLY"] = True
+    server.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    server.config["SESSION_COOKIE_SECURE"] = secure_cookies
+    server.config["REMEMBER_COOKIE_HTTPONLY"] = True
+    server.config["REMEMBER_COOKIE_SAMESITE"] = "Lax"
+    server.config["REMEMBER_COOKIE_SECURE"] = secure_cookies
 
     server.wsgi_app = ProxyFix(server.wsgi_app, x_proto=1, x_host=1)
 
